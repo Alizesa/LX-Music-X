@@ -83,3 +83,57 @@ test('a different task targeting the same audio waits for the earlier native wri
   assert.equal(h.api.isDownloadCompleted('first'), true)
   assert.equal(h.api.isDownloadCompleted('second'), true)
 })
+
+test('a partial SAF write is not archived; a user retry replays the same transfer without fetching the song again', async() => {
+  const ids = []
+  const h = await createHarness({
+    active: [pendingTask()],
+    cover: {
+      metadata: async(_path, metadata) => {
+        ids.push(metadata.writeId)
+        if (ids.length === 1) throw Object.assign(new Error('recovery copy retained'), { code: 'metadata_writeback_failed' })
+      },
+    },
+  })
+  await h.api.initDownloads(); await flush(); await h.run(250)
+  assert.equal(h.api.getDownloadTaskItem('held').status, 'error')
+  assert.equal(h.api.isDownloadCompleted('held'), false)
+  assert.equal(h.local.size, 0)
+  assert.equal(h.acknowledged.length, 0)
+  await h.api.retryTask('held'); await flush(); await h.run(250)
+  assert.equal(h.api.isDownloadCompleted('held'), true)
+  assert.equal(ids.length, 2)
+  assert.ok(ids[0]); assert.equal(ids[0], ids[1])
+  assert.equal(h.urlCalls(), 0)
+})
+
+for (const deleteFile of [false, true]) {
+  test(`removing during SAF writeback ${deleteFile ? 'discards' : 'restores'} the complete copy before acknowledging the receipt`, async() => {
+    const writer = deferred(); let writeId; const restored = []
+    const active = { ...pendingTask(), nativeId: 'work-held' }
+    const h = await createHarness({
+      active: [active],
+      cover: {
+        download: async() => {},
+        metadata: (_path, fields) => { writeId = fields.writeId; return writer.promise },
+        restore: async(path, id) => { restored.push([path, id]) },
+      },
+    })
+    await h.api.initDownloads(); await flush()
+    assert.ok(writeId)
+    const ready = `/private/lx-tag-recovery/${writeId}.ready`
+    h.files.add(active.filePath); h.files.add(ready)
+    await h.api.removeTasks([active.id], deleteFile)
+    assert.equal(h.api.getDownloadTaskItem(active.id), null)
+    assert.equal(h.journalKeys().length, 1)
+    assert.equal(h.files.has(active.filePath), true, 'do not unlink under the native writer')
+    assert.deepEqual(h.acknowledged, [])
+    writer.reject(Object.assign(new Error('provider failed'), { code: 'metadata_writeback_failed' }))
+    await flush()
+    assert.deepEqual(restored, deleteFile ? [] : [[active.filePath, writeId]])
+    assert.equal(h.files.has(active.filePath), !deleteFile)
+    assert.equal(h.files.has(ready), false)
+    assert.equal(h.journalKeys().length, 0)
+    assert.deepEqual(h.acknowledged, [active.nativeId])
+  })
+}

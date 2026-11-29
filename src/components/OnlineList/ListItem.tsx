@@ -4,6 +4,7 @@ import { View, TouchableOpacity } from 'react-native'
 import Text from '@/components/common/Text'
 import Badge, { type BadgeType } from '@/components/common/Badge'
 import { Icon } from '@/components/common/Icon'
+import { getHighestQQQuality } from '@/core/downloadQuality'
 import { useI18n } from '@/lang'
 import { useTheme } from '@/store/theme/hook'
 import { scaleSizeH } from '@/utils/pixelRatio'
@@ -15,13 +16,15 @@ export const ITEM_HEIGHT = scaleSizeH(LIST_ITEM_HEIGHT)
 const useQualityTag = (musicInfo: LX.Music.MusicInfoOnline) => {
   const t = useI18n()
   let info: { type: BadgeType | null, text: string } = { type: null, text: '' }
-  if (musicInfo.meta._qualitys.flac24bit) {
+  const qq = musicInfo.source === 'tx'
+  const highest = qq ? getHighestQQQuality(musicInfo) : null
+  if (qq ? highest === 'flac24bit' : musicInfo.meta._qualitys.flac24bit) {
     info.type = 'secondary'
     info.text = t('quality_lossless_24bit')
-  } else if (musicInfo.meta._qualitys.flac ?? musicInfo.meta._qualitys.ape) {
+  } else if (qq ? highest === 'flac' : (musicInfo.meta._qualitys.flac ?? musicInfo.meta._qualitys.ape)) {
     info.type = 'secondary'
     info.text = t('quality_lossless')
-  } else if (musicInfo.meta._qualitys['320k']) {
+  } else if (qq ? highest === '320k' : musicInfo.meta._qualitys['320k']) {
     info.type = 'tertiary'
     info.text = t('quality_high_quality')
   }

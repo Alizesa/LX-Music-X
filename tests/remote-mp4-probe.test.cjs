@@ -12,8 +12,12 @@ test('native MP4 and FLAC parsers handle bounded binary fixtures', { skip: !proc
   try {
     const compile = spawnSync('javac', ['-encoding', 'UTF-8', '-d', output,
       path.join(root, 'android/app/src/main/java/cn/toside/music/mobile/utils/Mp4AudioMetadata.java'),
+      path.join(root, 'android/app/src/main/java/cn/toside/music/mobile/utils/FlacStreamInfo.java'),
+      path.join(root, 'android/app/src/main/java/cn/toside/music/mobile/utils/OggFlacMetadata.java'),
       path.join(root, 'android/app/src/main/java/cn/toside/music/mobile/utils/FlacFrameBounds.java'),
       path.join(root, 'patches/CachedAudioFile.java'),
+      path.join(root, 'patches/DownloadTagFile.java'),
+      path.join(__dirname, 'native/DownloadTagFileTest.java'),
       path.join(root, 'patches/AudioCacheProofs.java'),
       path.join(__dirname, 'native/AudioCacheProofsTest.java'),
       path.join(__dirname, 'native/CachedAudioFileTest.java'),

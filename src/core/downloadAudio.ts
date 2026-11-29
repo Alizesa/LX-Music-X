@@ -52,11 +52,16 @@ export const validateDownloadMedia = (quality: LX.Quality, media: RemoteAudioInf
   if ((quality === '128k' && bitRate > 160000) || (quality === '320k' && (bitRate > 384000 || (bitRate > 0 && bitRate <= 160000)))) {
     throw new DownloadAudioError('quality_mismatch')
   }
-  const highResolution = (media.bitDepth ?? 0) > 16 || (media.sampleRate ?? 0) > 48000
-  if ((quality === '128k' || quality === '320k') ? lossless
-    : quality === 'flac' ? codecExtension !== 'flac' || highResolution || !(media.bitDepth! > 0 && media.sampleRate! > 0)
-      : quality === 'flac24bit' ? codecExtension !== 'flac' || !highResolution
-        : codecExtension !== quality) throw new DownloadAudioError('quality_mismatch')
+  if (quality === 'flac' || quality === 'flac24bit') {
+    if (codecExtension !== 'flac') throw new DownloadAudioError('quality_mismatch')
+    const { sampleRate, bitDepth } = media
+    if ((sampleRate != null && (!Number.isInteger(sampleRate) || sampleRate <= 0 || sampleRate > 0xfffff)) ||
+        (bitDepth != null && (!Number.isInteger(bitDepth) || bitDepth < 4 || bitDepth > 32))) throw new DownloadAudioError('metadata_unavailable')
+    const highResolution = (bitDepth ?? 0) > 16 || (sampleRate ?? 0) > 48000
+    // One high field proves Hi-Res, but both fields must be known to identify ordinary SQ.
+    if (!highResolution && (bitDepth == null || sampleRate == null)) throw new DownloadAudioError('metadata_unavailable')
+    if (highResolution !== (quality === 'flac24bit')) throw new DownloadAudioError('quality_mismatch')
+  } else if (quality === '128k' || quality === '320k' ? lossless : codecExtension !== quality) throw new DownloadAudioError('quality_mismatch')
   // A codec MIME is not a filename container: AAC/Opus/FLAC can live inside MP4.
   const extension = media.headerKind === 'mp4' ? 'm4a' : media.headerKind === 'ogg' ? 'ogg' : codecExtension
   const mimeType = extension === 'm4a' ? 'audio/mp4' : extension === 'ogg' ? 'audio/ogg' : mime

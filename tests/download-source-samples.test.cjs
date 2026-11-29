@@ -72,3 +72,27 @@ test('the 306-second AAC returned for the 279-second song fails completeness val
   })
   await assert.rejects(qq.validateMusicUrl({ ...song('wrong-version'), interval: '04:39' }, 'https://fixture/wrong-version'), error => error.code === 'duration_mismatch')
 })
+
+test('OP ver.1.2: QQ caps Hi-Res at SQ; sources are classified by their bytes, not filenames or the catalog size', async() => {
+  const { buildMusicQuality } = load('src/utils/musicSdk/tx/quality.js', { '../../index': { sizeFormate: bytes => `${bytes} B` } })
+  const { getHighestQQQuality, getDownloadQuality } = load('src/core/downloadQuality.ts')
+  const { _types } = buildMusicQuality({ size_128mp3: 1559715, size_320mp3: 3898461, size_flac: 11936718, size_hires: 0 })
+  const music = { ...song('tx_0027W1wz3eeYtZ'), interval: '01:37', meta: { _qualitys: _types } }
+  assert.equal(getHighestQQQuality(music), 'flac')
+  const quality = getDownloadQuality(music, 'flac24bit')
+  assert.equal(quality, 'flac')
+  const { inspectDownloadMedia } = load('src/core/downloadAudio.ts', { '@/utils/nativeModules/remoteAudio': { probeRemoteAudio: () => assert.fail('duplicate request') } })
+  const inspect = media => inspectDownloadMedia(music, quality, 'https://fixture/opaque.mp3', media, new AbortController().signal)
+  const native = { readable: true, mime: 'audio/flac', headerKind: 'flac', method: 'flac_frames', durationMs: 4294752 * 1000 / 44100, contentLength: 11936718, sampleRate: 44100, bitDepth: 16 }
+  assert.equal((await inspect(native)).flacFramesVerified, true)
+  for (const [headerKind, method, extension] of [['flac', 'flac_frames_inferred', 'flac'], ['mp4', 'mp4_boxes', 'm4a'], ['ogg', 'ogg_flac_pages', 'ogg']]) {
+    const file = await inspect({ ...native, headerKind, method, contentLength: 10123456 })
+    assert.equal(file.extension, extension)
+    assert.equal(file.flacFramesVerified, undefined)
+  }
+  for (const [variant, reason] of [
+    [{ mime: 'audio/mp4a-latm', headerKind: 'mp4' }, 'quality_mismatch'], [{ bitDepth: 24 }, 'quality_mismatch'],
+    [{ durationMs: 30000 }, 'duration_mismatch'], [{ durationMs: 280000 }, 'duration_mismatch'],
+    [{ reason: 'incomplete_audio' }, 'incomplete_audio'], [{ hasVideo: true }, 'not_audio'],
+  ]) await assert.rejects(inspect({ ...native, ...variant }), err => err.code === reason)
+})

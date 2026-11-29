@@ -1,6 +1,7 @@
 const assert = require('node:assert/strict')
 const { test } = require('node:test')
 const { load } = require('./helpers/load.cjs')
+const { jsx, elements } = require('./helpers/react.cjs')
 
 const utils = { sizeFormate: bytes => `${bytes}B`, formatPlayTime: () => '04:39' }
 const quality = load('src/utils/musicSdk/tx/quality.js', { '../../index': utils })
@@ -72,4 +73,25 @@ test('public QQ quality lookup uses no account credentials and does not filter p
   assert.equal(options.timeout, 5000)
   assert.equal(signal, controller.signal)
   assert.deepEqual(Object.keys(info._types), ['128k', '320k', 'flac'])
+})
+
+test('the QQ OP-version row renders SQ for both formatted and raw catalog sizes without querying a source', () => {
+  const row = load('src/components/OnlineList/ListItem.tsx', {
+    react: { memo: fn => fn, useRef: () => ({ current: null }) },
+    'react/jsx-runtime': { jsx, jsxs: jsx },
+    'react-native': { TouchableOpacity: 'Button', View: 'View' },
+    '@/components/common/Text': { default: 'Text' },
+    '@/components/common/Badge': { default: 'Badge' },
+    '@/components/common/Icon': { Icon: 'Icon' },
+    '@/core/downloadQuality': load('src/core/downloadQuality.ts'),
+    '@/lang': { useI18n: () => key => key === 'quality_lossless' ? 'SQ' : key },
+    '@/store/theme/hook': { useTheme: () => ({}) },
+    '@/utils/pixelRatio': { scaleSizeH: n => n },
+    '@/config/constant': { LIST_ITEM_HEIGHT: 44 },
+    '@/utils/tools': { createStyle: style => style },
+  }).default
+  for (const size of ['11.38 MiB', 11936718]) {
+    const item = { id: 'tx_0027W1wz3eeYtZ', source: 'tx', meta: { _qualitys: { flac: { size }, flac24bit: { size: 0 } } } }
+    assert.deepEqual(elements(row({ item, rowInfo: {}, index: 0 }), 'Badge').map(b => b.props.children), ['SQ'])
+  }
 })

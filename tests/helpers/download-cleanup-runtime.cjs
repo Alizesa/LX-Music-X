@@ -66,7 +66,10 @@ const createHarness = async({ active = [], history = [], receipts = new Map(), c
           removed.push(path)
         },
       },
-      '@/utils/localMediaMetadata': { writeDownloadMetadata: async(...args) => { if (cover?.metadata) await cover.metadata(...args); if (settings.failTags) throw new Error('tags failed') } },
+      '@/utils/localMediaMetadata': {
+        writeDownloadMetadata: async(...args) => { if (cover?.metadata) await cover.metadata(...args); if (settings.failTags) throw new Error('tags failed') },
+        restoreDownloadTags: async(path, id) => { await cover.restore(path, id); files.delete(`/private/lx-tag-recovery/${id}.ready`) },
+      },
       '@/utils/nativeModules/download': {
         onDownloadUpdate: callback => { listener = callback },
         getDownloadState: async id => receipts.get(id) ?? null,

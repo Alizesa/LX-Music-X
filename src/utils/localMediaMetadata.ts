@@ -18,25 +18,33 @@ export const writeMetadata = async(...args: Parameters<typeof _writeMetadata>): 
 export const writePic = async(...args: Parameters<typeof _writePic>): ReturnType<typeof _writePic> => withTemporaryPaths([metadataTempPath, args[1]], async() => _writePic(...args))
 export const writeLyric = async(...args: Parameters<typeof _writeLyric>): ReturnType<typeof _writeLyric> => withTemporaryPaths([metadataTempPath], async() => _writeLyric(...args))
 
-export const writeDownloadMetadata = async(path: string, metadata: { name: string, singer: string, albumName: string }, picPath: string | null, lyric: string | null) => withTemporaryPaths([metadataTempPath, ...(picPath ? [picPath] : [])], async() => {
+export const writeDownloadMetadata = async(path: string, metadata: { name: string, singer: string, albumName: string, writeId?: string, sourceBytes?: number }, picPath: string | null, lyric: string | null) => withTemporaryPaths([metadataTempPath, ...(picPath ? [picPath] : [])], async() => {
   const native = NativeModules.LocalMediaMetadata as {
     writeTags?: (path: string, metadata: object, picPath: string | null, lyric: string | null) => Promise<void>
   }
   if (native.writeTags) return native.writeTags(path, metadata, picPath, lyric)
   // 开发时旧 APK 配新 bundle 仍可工作；新 APK 走一次原生提交。
-  await writeMetadata(path, metadata, true)
+  await writeMetadata(path, metadata, false)
   if (picPath) await writePic(path, picPath)
   if (lyric) await writeLyric(path, lyric)
 })
 
-export const scanAudioFiles = async(dirPath: string) => {
-  const files = await readDir(dirPath)
-  return files.filter(file => {
-    if (file.mimeType?.startsWith('audio/')) return true
-    if (extname(file?.name ?? '') === 'ogg') return true
-    return false
-  }).map(file => file)
+// Replay only an existing complete copy. Never re-tag a partially written destination.
+export const restoreDownloadTags = async(path: string, writeId: string): Promise<void> => {
+  const native = NativeModules.LocalMediaMetadata as { restoreTags?: (path: string, writeId: string) => Promise<void> }
+  if (!native.restoreTags) throw new Error('Native tag recovery unavailable')
+  await native.restoreTags(path, writeId)
 }
+
+// Only the extension is evidence for these entries; the importer must confirm them with the metadata reader.
+export const needsFlacConfirmation = (file: { name: string, mimeType?: string | null }): boolean => {
+  const mime = file.mimeType?.split(';', 1)[0].trim().toLowerCase()
+  return (!mime || mime === 'application/octet-stream' || mime === 'application/flac' || mime === 'application/x-flac') && extname(file.name ?? '').toLowerCase() === 'flac'
+}
+
+export const scanAudioFiles = async(dirPath: string) => (await readDir(dirPath)).filter(file =>
+  !file.isDirectory && (file.mimeType?.toLowerCase().startsWith('audio/') || extname(file.name ?? '').toLowerCase() === 'ogg' || needsFlacConfirmation(file)),
+)
 
 const clearPicCache = async(): Promise<void> => {
   if (cleared) return Promise.resolve()

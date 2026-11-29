@@ -11,7 +11,7 @@ import { COMPONENT_IDS, LIST_IDS } from '@/config/constant'
 import { addListMusics, getListMusics } from '@/core/list'
 import { releaseLocalList, retainLocalList } from '@/core/localList'
 import { addTempPlayList } from '@/core/player/tempPlayList'
-import { scanAudioFiles, readMetadata } from '@/utils/localMediaMetadata'
+import { scanAudioFiles, readMetadata, needsFlacConfirmation } from '@/utils/localMediaMetadata'
 import { selectManagedFolder } from '@/utils/fs'
 import { buildLocalMusicInfo, buildLocalMusicInfoByFilePath } from '@/utils/music'
 import settingState from '@/store/setting/state'
@@ -88,8 +88,13 @@ export default ({ componentId }: { componentId: string }) => {
         ))
         batch.forEach((file, offset) => {
           const metadata = read[offset]
+          if (!metadata && needsFlacConfirmation(file)) return
           infos.push(metadata ? buildLocalMusicInfo(file.path, metadata) : buildLocalMusicInfoByFilePath(file))
         })
+      }
+      if (!infos.length) {
+        toast(t('local_songs_empty'), 'long')
+        return
       }
       await addListMusics(LIST_IDS.LOCAL, infos, settingState.setting['list.addMusicLocationType'])
       await load()

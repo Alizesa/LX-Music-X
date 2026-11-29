@@ -182,7 +182,7 @@ const downloadHarness = ({ count = 0, active = [], nativeState = async() => null
     '@/utils/lrcTools': {},
     '@/utils/data': data,
     './downloadHistory': h.api,
-    '@/utils/fs': { privateStorageDirectoryPath: '/private', temporaryDirectoryPath: '/temp', unlink: async file => { deleted.push(file) } },
+    '@/utils/fs': { privateStorageDirectoryPath: '/private', temporaryDirectoryPath: '/temp', existsFile: async file => !file.endsWith('.ready'), unlink: async file => { deleted.push(file) } },
     '@/utils/localMediaMetadata': { writeDownloadMetadata: async(...args) => { tagWrites.push(args); await tags(...args) } },
     '@/utils/nativeModules/download': {
       onDownloadUpdate: callback => { nativeUpdate = callback },

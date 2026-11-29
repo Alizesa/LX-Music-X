@@ -14,6 +14,7 @@ final class Mp4AudioMetadata {
     final double durationMs;
     final boolean hasVideo;
     final double bitRate;
+    FlacStreamInfo flac;
     String title;
     String artist;
     String album;
@@ -41,6 +42,7 @@ final class Mp4AudioMetadata {
   private static final class Track {
     int handler;
     String mime;
+    FlacStreamInfo flac;
     long scale;
     long duration;
     long sampleDuration;
@@ -88,6 +90,7 @@ final class Mp4AudioMetadata {
     // Use the samples' duration as well as mdhd: a full-length movie header alone is insufficient.
     double durationMs = Math.min(track.duration, track.sampleDuration) * 1000.0 / track.scale;
     Info info = new Info(track.mime, durationMs, parser.hasVideo, track.sampleBytes * 8000.0 / durationMs);
+    info.flac = track.flac;
     // 标签只用于辅助比对；坏标签不能否定已验证的音频样本表。
     if (parser.metadata != null) {
       try { new Mp4AudioMetadata(metadataSource).tags(parser.metadata, info, 0); } catch (IOException ignored) {}
@@ -198,11 +201,32 @@ final class Mp4AudioMetadata {
           : entry.type == type("ac-3") ? "audio/ac3"
           : entry.type == type("ec-3") ? "audio/eac3" : null;
       if (entry.end - entry.data < 28 || next == null || (mime != null && !mime.equals(next))) supported = false;
+      if (entry.type == type("fLaC") && supported) {
+        FlacStreamInfo info = flacConfig(entry);
+        if (index == 0) track.flac = info;
+        else if (info == null || track.flac == null || track.flac.sampleRate != info.sampleRate || track.flac.bitDepth != info.bitDepth) track.flac = null;
+      }
       mime = next;
       position = entry.end;
     }
     if (position != parent.end) throw invalid();
     track.mime = supported ? mime : null;
+  }
+
+  private FlacStreamInfo flacConfig(Box entry) throws IOException {
+    byte[] header = bytes(entry.data, 28, entry.end);
+    int version = ((header[8] & 255) << 8) | (header[9] & 255);
+    if (version > 1) return null;
+    for (long p = entry.data + (version == 1 ? 44 : 28); p < entry.end;) {
+      Box child = box(p, entry.end);
+      if (child.type == type("dfLa")) {
+        if (child.end - child.data < 42) return null;
+        byte[] config = bytes(child.data, 42, child.end);
+        return integer(config, 0) == 0 ? FlacStreamInfo.block(config, 4) : null;
+      }
+      p = child.end;
+    }
+    return null;
   }
 
   private String mp4a(Box entry) throws IOException {

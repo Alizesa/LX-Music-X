@@ -7,7 +7,13 @@ const { load, deferred, flush } = require('./helpers/load.cjs')
 const { hookHost, jsx, elements } = require('./helpers/react.cjs')
 const patches = require('../patches/file-system')
 
-const harness = ({ folder = deferred(), scan = async() => [] } = {}) => {
+const metadata = entries => load('src/utils/localMediaMetadata.ts', {
+  '@/utils/fs': { readDir: async() => entries, extname: name => name.match(/\.([^.]+)$/)?.[1] ?? '' },
+  './temporaryPaths': {},
+  'react-native': { NativeModules: {} },
+  'react-native-local-media-metadata': {},
+})
+const harness = ({ folder = deferred(), scan = async() => [], read = async() => null } = {}) => {
   const host = hookHost()
   const frame = host.frame()
   const calls = { pickers: 0, imports: [], notices: [] }
@@ -26,9 +32,9 @@ const harness = ({ folder = deferred(), scan = async() => [] } = {}) => {
     '@/core/list': { getListMusics: async() => [], addListMusics: async(_, songs) => { calls.imports.push(songs) } },
     '@/core/localList': { retainLocalList: async() => [], releaseLocalList() {} },
     '@/core/player/tempPlayList': {},
-    '@/utils/localMediaMetadata': { scanAudioFiles: scan, readMetadata: async() => null },
+    '@/utils/localMediaMetadata': { scanAudioFiles: scan, readMetadata: read, needsFlacConfirmation: metadata([]).needsFlacConfirmation },
     '@/utils/fs': { selectManagedFolder: async() => { calls.pickers++; return folder.promise } },
-    '@/utils/music': { buildLocalMusicInfoByFilePath: file => ({ ...file, meta: {} }) },
+    '@/utils/music': { buildLocalMusicInfo: path => ({ path }), buildLocalMusicInfoByFilePath: file => ({ ...file, meta: {} }) },
     '@/store/setting/state': { default: { setting: { 'list.addMusicLocationType': 'bottom' } } },
     '@/store/theme/hook': { useTheme: () => ({}) },
     '@/lang': { useI18n: () => key => key },
@@ -130,4 +136,16 @@ test('the native selector keeps its original listener on reentry and ignores unr
   const target = path.join(__dirname, '../node_modules/react-native-file-system', patches[0][0])
   const installed = fs.readFileSync(target, 'utf8').replace(/\r\n/g, '\n')
   for (const patch of patches) assert.ok(installed.includes(patch[2]))
+})
+
+test('generic SAF MIME and uppercase FLAC are probed, but a renamed non-audio file is not imported', async() => {
+  const entries = [
+    ['one.FLAC', 'application/octet-stream'], ['two.flac', null], ['fake.FLAC', 'application/octet-stream'],
+    ['text.FLAC', 'text/plain'], ['dir.FLAC', 'audio/flac', true], ['ignore.txt', 'application/octet-stream'],
+  ].map(([name, mimeType, isDirectory = false]) => ({ name, mimeType, isDirectory, path: name }))
+  const probed = []
+  const h = harness({ scan: metadata(entries).scanAudioFiles, read: async path => { probed.push(path); return path === 'fake.FLAC' ? null : { type: 'flac' } } })
+  h.button().props.onPress(); h.folder.resolve({ path: '/managed' }); await flush()
+  assert.deepEqual(probed, ['one.FLAC', 'two.flac', 'fake.FLAC'])
+  assert.deepEqual(Array.from(h.calls.imports[0], i => i.path), ['one.FLAC', 'two.flac'])
 })

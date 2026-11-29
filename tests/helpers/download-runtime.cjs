@@ -66,7 +66,7 @@ const harness = ({ active = [], history = [], unlink = async() => {}, url = asyn
         return selected
       },
     },
-    '@/utils/fs': { privateStorageDirectoryPath: '/private', temporaryDirectoryPath: '/temp', unlink },
+    '@/utils/fs': { privateStorageDirectoryPath: '/private', temporaryDirectoryPath: '/temp', existsFile: async path => !path.endsWith('.ready'), unlink },
     '@/utils/localMediaMetadata': {},
     '@/utils/nativeModules/download': {
       onDownloadUpdate: listener => { nativeUpdate = listener },

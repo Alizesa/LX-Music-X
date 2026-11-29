@@ -120,19 +120,10 @@ const patchs = [
         }`,
   ],
   [
-    path.join(MEDIA_METADATA_DIR, 'MediaFile.java'),
-    '      ParcelFileDescriptor parcelFileDescriptor = context.getContentResolver().openFileDescriptor(dFile.getUri(), isWrite ? "rw" : "r");',
-    `      // LX: 必须保存到成员字段，closeFile 的 finally 才能及时关闭句柄。
-      parcelFileDescriptor = context.getContentResolver().openFileDescriptor(dFile.getUri(), isWrite ? "rw" : "r");`,
-  ],
-  [
-    path.join(MEDIA_METADATA_DIR, 'MediaFile.java'),
-    `    } catch (Exception ignored) { closeFile(); }
-    return createTempFile();`,
-    `    } catch (Exception ignored) {}
-    // LX: 权限检查未通过的正常回退同样要关闭句柄。
-    closeFile();
-    return createTempFile();`,
+    path.join(MEDIA_METADATA_DIR, 'AsyncTask.java'),
+    // Keep the error code stable across app/JS versions.
+    'promise.reject("-1", ((Exception) result).getMessage());',
+    'promise.reject(result instanceof DownloadTagFile.WritebackException ? "metadata_writeback_failed" : "-1", ((Exception) result).getMessage());',
   ],
   [
     path.join(MEDIA_METADATA_DIR, 'LocalMediaMetadataModule.java'),
@@ -149,6 +140,21 @@ const patchs = [
 
   @ReactMethod
   public void writeMetadata(String filePath, ReadableMap metadata, boolean isOverwrite, Promise promise) {`,
+  ],
+  [
+    path.join(MEDIA_METADATA_DIR, 'LocalMediaMetadataModule.java'),
+    `  @ReactMethod
+  public void writeTags(String filePath, ReadableMap metadata, String picPath, String lyric, Promise promise) {`,
+    `  @ReactMethod
+  public void restoreTags(String filePath, String writeId, Promise promise) {
+    AsyncTask.runTask(() -> {
+      MetadataWriter.restoreTags(reactContext, filePath, writeId);
+      return null;
+    }, promise);
+  }
+
+  @ReactMethod
+  public void writeTags(String filePath, ReadableMap metadata, String picPath, String lyric, Promise promise) {`,
   ],
   // 1. 两个新按钮的字段 + 记住当前播放状态（updateOptions 重建按钮后要按它重装 mActions）
   [
@@ -319,6 +325,8 @@ const toLF = str => str.replace(/\r\n/g, '\n')
     return
   }
   try {
+    await fs.promises.copyFile(path.join(rootPath, 'patches/DownloadTagFile.java'), path.join(MEDIA_METADATA_DIR, 'DownloadTagFile.java'))
+    await fs.promises.copyFile(path.join(rootPath, 'patches/MediaFile.java'), path.join(MEDIA_METADATA_DIR, 'MediaFile.java'))
     await fs.promises.copyFile(path.join(rootPath, 'patches/MetadataWriter.java'), path.join(MEDIA_METADATA_DIR, 'MetadataWriter.java'))
     await fs.promises.copyFile(path.join(rootPath, 'patches/AudioPreloader.java'), path.join(TRACK_PLAYER_DIR, 'service/player/AudioPreloader.java'))
     await fs.promises.copyFile(path.join(rootPath, 'patches/CompleteAudioCache.java'), path.join(TRACK_PLAYER_DIR, 'service/player/CompleteAudioCache.java'))

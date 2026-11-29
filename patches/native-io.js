@@ -1,91 +1,19 @@
-// SAF copy buffers and paired local lyric descriptor cleanup.
+// Dependency read paths still close/discard unconditionally. Writes commit only after the tagger returns.
+const metadata = 'react-native-local-media-metadata/android/src/main/java/com/localmediametadata/Metadata.java'
 module.exports = [
-  [
-    'react-native-local-media-metadata/android/src/main/java/com/localmediametadata/MediaFile.java',
-    `private File createTempFile() throws IOException {
-    this.tempFile = new File(createPath(isDocFile() ? dFile.getName() : file.getName()));
-    Log.d("MediaFile", "creating temp file: " + tempFile.getAbsolutePath());
-    try (InputStream inputStream = isDocFile() ? Utils.createInputStream(context, dFile) : Utils.createInputStream(file);
-         OutputStream outputStream = Utils.createOutputStream(tempFile)) {
-      byte[] buffer = new byte[1024];
-      int length;
-      while ((length = inputStream.read(buffer)) > 0) {
-        outputStream.write(buffer, 0, length);
-      }
-    }
-    return tempFile;
-  }`,
-    `private File createTempFile() throws IOException {
-    this.tempFile = new File(createPath(isDocFile() ? dFile.getName() : file.getName()));
-    Log.d("MediaFile", "creating temp file: " + tempFile.getAbsolutePath());
-    try (InputStream inputStream = isDocFile() ? Utils.createInputStream(context, dFile) : Utils.createInputStream(file);
-         OutputStream outputStream = Utils.createOutputStream(tempFile)) {
-      byte[] buffer = new byte[64 * 1024];
-      int length;
-      while ((length = inputStream.read(buffer)) > 0) {
-        outputStream.write(buffer, 0, length);
-      }
-    }
-    return tempFile;
-  }`,
-  ],
-  [
-    'react-native-local-media-metadata/android/src/main/java/com/localmediametadata/MediaFile.java',
-    `public void closeFile() throws IOException {
-    if (parcelFileDescriptor != null) {
-      try {
-        parcelFileDescriptor.close();
-      } catch (Exception ignored) {}
-      parcelFileDescriptor = null;
-    }
-    if (tempFile != null) {
-      Log.d("MediaFile", "closeFile");
-      if (isWrite) {
-        try (InputStream inputStream = Utils.createInputStream(tempFile);
-             OutputStream outputStream = isDocFile()
-               ? Utils.createOutputStream(context, this.dFile.getUri())
-               : Utils.createOutputStream(this.file)) {
-          byte[] buffer = new byte[1024];
-          int length;
-          while ((length = inputStream.read(buffer)) > 0) {
-            outputStream.write(buffer, 0, length);
-          }
-        }
-      }
-      try {
-        tempFile.delete();
-      } catch (Exception ignored) {}
-      tempFile = null;
-    }
-  }`,
-    `public void closeFile() throws IOException {
-    if (parcelFileDescriptor != null) {
-      try {
-        parcelFileDescriptor.close();
-      } catch (Exception ignored) {}
-      parcelFileDescriptor = null;
-    }
-    if (tempFile != null) {
-      Log.d("MediaFile", "closeFile");
-      if (isWrite) {
-        try (InputStream inputStream = Utils.createInputStream(tempFile);
-             OutputStream outputStream = isDocFile()
-               ? Utils.createOutputStream(context, this.dFile.getUri())
-               : Utils.createOutputStream(this.file)) {
-          byte[] buffer = new byte[64 * 1024];
-          int length;
-          while ((length = inputStream.read(buffer)) > 0) {
-            outputStream.write(buffer, 0, length);
-          }
-        }
-      }
-      try {
-        tempFile.delete();
-      } catch (Exception ignored) {}
-      tempFile = null;
-    }
-  }`,
-  ],
+  ...['writeMetadata(file, metadata, isOverwrite)', 'writePic(file, picPath)', 'writeLyric(file, lyric)'].map(call => [
+    metadata,
+    `      try {
+        File file = mediaFile.getFile(true);
+        ${call};
+      } catch (Exception e) {
+        mediaFile.closeFile();
+        ${call.replace('(file,', '(mediaFile.getTempFile(),')};
+      }`,
+    `      File file = mediaFile.getTempFile();
+      ${call};
+      mediaFile.commitFile();`,
+  ]),
   [
     'react-native-local-media-metadata/android/src/main/java/com/localmediametadata/Metadata.java',
     `public static String readLyricFile(File lrcFile) {

@@ -23,7 +23,7 @@ import {
 import { downloadFile, existsFile, extname, privateStorageDirectoryPath, stopDownload, temporaryDirectoryPath, unlink } from '@/utils/fs'
 import { waitForPromise } from '@/utils/abortable'
 import { retainTemporaryPath } from '@/utils/temporaryPaths'
-import { writeDownloadMetadata } from '@/utils/localMediaMetadata'
+import { restoreDownloadTags, writeDownloadMetadata } from '@/utils/localMediaMetadata'
 import {
   addDownloadHistory,
   getDownloadHistoryCount,
@@ -297,8 +297,9 @@ const buildFileName = (musicInfo: LX.Music.MusicInfoOnline, quality: LX.Quality,
  * 接口对每档音质都给了一个带单位的大小字符串（sizeFormate 出来的是 "10.33 MiB"，
  * 酷我那边直接是 "10.33M"），换算成字节，用来核对下载结果。
  */
-const parseQualitySize = (size?: string | null): number => {
-  if (!size) return 0
+const parseQualitySize = (size?: string | number | null): number => {
+  if (typeof size === 'number') return Number.isFinite(size) && size > 0 ? size : 0
+  if (typeof size !== 'string' || !size) return 0
   const matched = /^([\d.]+)\s*([KMGT]?)/i.exec(size.trim())
   if (!matched) return 0
   const value = Number(matched[1])
@@ -412,7 +413,7 @@ const canDeleteRejectedTarget = (target: DownloadCleanupRecord['targets'][number
   const current = tasksById.get(target.id)
   return current?.filePath !== target.filePath || rejectedTargetMatches(target, identity)
 }
-const runCleanup = async(key: string, record: DownloadCleanupRecord, rejectedIdentity?: symbol) => {
+const runCleanup = async(key: string, record: DownloadCleanupRecord, rejectedIdentity?: symbol, onWriterPending?: () => void) => {
   // 墓碑先落盘；任何阶段失败都保留路径，下一次操作或启动可继续。
   const fileTargets = record.kind === 'files' ? record.targets.filter(target => !isPartialCleanupPath(target)) : record.targets
   await forEachFileOperation(fileTargets.filter(target => target.stop === true || record.kind === 'files'), async target => {
@@ -434,10 +435,17 @@ const runCleanup = async(key: string, record: DownloadCleanupRecord, rejectedIde
     : new Set<string>()
   const paths = [...new Set(fileTargets.flatMap(target => target.filePath &&
     (record.kind !== 'files' || (canDeleteRejectedTarget(target, rejectedIdentity) && !completedPaths.has(target.filePath))) ? [target.filePath] : []))]
+  const tagged = record.kind === 'remove' ? fileTargets.filter(target => target.stop && target.filePath?.startsWith('content://')) : []
+  const writers = new Map<string, Promise<void>>()
+  for (const target of tagged) {
+    const path = target.filePath!
+    const writer = activeMetadataWrites.get(path)
+    if (writer) writers.set(path, writer)
+  }
+  const deletePath = async(path: string) => { if (!existsFile || await existsFile(path)) await unlink(path) }
   if (record.deleteFile) {
-    await forEachFileOperation(paths, async path => {
-      if (!existsFile || await existsFile(path)) await unlink(path)
-    })
+    // A provider opened for writing can survive an unlink or recreate its document on close.
+    await forEachFileOperation(paths.filter(path => !writers.has(path)), deletePath)
     if (paths.length) await removeListMusics(LIST_IDS.LOCAL, paths)
   }
   if (record.kind === 'files') {
@@ -448,6 +456,26 @@ const runCleanup = async(key: string, record: DownloadCleanupRecord, rejectedIde
   }
   if (record.kind === 'remove') {
     await removeDownloadHistory(new Set(record.targets.map(target => target.id)), false)
+    // Removal from the list is durable now. Keep the journal and native receipt until the
+    // in-flight writer settles and the complete copy is either restored or explicitly deleted.
+    if (writers.size) {
+      onWriterPending?.()
+      await Promise.all(writers.values()) // Do not occupy file-operation slots waiting for native writers.
+      if (record.deleteFile) await forEachFileOperation([...writers.keys()], deletePath)
+    }
+    await forEachFileOperation(tagged, async target => {
+      const path = target.filePath!
+      const writeId = tagWriteId(target.id, target.nativeId, path)
+      const ready = `${privateStorageDirectoryPath}/lx-tag-recovery/${writeId}.ready`
+      if (!await existsFile(ready)) return
+      if (record.deleteFile) await unlink(ready)
+      else {
+        for (let pending = activeMetadataWrites.get(path); pending; pending = activeMetadataWrites.get(path)) await pending
+        const restoring = restoreDownloadTags(path, writeId)
+        retainMetadataWrite(path, restoring)
+        await restoring
+      }
+    })
   }
   await forEachFileOperation(record.targets.filter(target => target.nativeId), async target => {
     await acknowledgeDownloadCompletion?.(target.nativeId!)
@@ -455,15 +483,22 @@ const runCleanup = async(key: string, record: DownloadCleanupRecord, rejectedIde
   await removeDownloadCleanupRecord?.(key)
   cleanupRecords.delete(key)
 }
-const executeCleanup = async(key: string, record: DownloadCleanupRecord, rejectedIdentity?: symbol) => {
+const executeCleanup = async(key: string, record: DownloadCleanupRecord, rejectedIdentity?: symbol, onWriterPending?: () => void) => {
   const pending = cleanupRuns.get(key)
   if (pending) return pending
-  const work = runCleanup(key, record, rejectedIdentity).finally(() => {
+  const work = runCleanup(key, record, rejectedIdentity, onWriterPending).finally(() => {
     if (cleanupRuns.get(key) === work) cleanupRuns.delete(key)
   })
   cleanupRuns.set(key, work)
   return work
 }
+const finishRemoval = async(key: string, record: DownloadCleanupRecord) => new Promise<void>((resolve, reject) => {
+  let detached = false
+  void executeCleanup(key, record, undefined, () => { detached = true; resolve() }).then(resolve, (error: unknown) => {
+    if (detached) logDownloadError(error) // Journal remains available to retryCleanups, including after restart.
+    else reject(error)
+  })
+})
 const retryCleanups = async(ids?: ReadonlySet<string>) => {
   for (const [key, record] of cleanupRecords) {
     if (!ids || record.targets.some(target => ids.has(target.id))) await executeCleanup(key, record)
@@ -543,11 +578,21 @@ const retainMetadataWrite = (path: string, promise: Promise<void>) => {
   activeMetadataWrites.set(path, settled)
   void settled.then(() => { if (activeMetadataWrites.get(path) === settled) activeMetadataWrites.delete(path) })
 }
-const writeEmbeddedMetadata = async(task: LX.Download.DownloadTask, signal: AbortSignal) => {
+const tagWriteId = (id: string, nativeId: string | undefined, path: string) => toMD5(JSON.stringify([id, nativeId ?? '', path]))
+const handleTagError = (task: LX.Download.DownloadTask, error: unknown) => {
+  // Optional tag/cover errors leave the original untouched. A failed SAF write-back is different:
+  // never archive that destination; let a retry replay the private complete copy.
+  if ((error as { code?: string } | null)?.code === 'metadata_writeback_failed') {
+    taskMetadataWrites.delete(task)
+    throw error
+  }
+  logDownloadError(error)
+}
+const writeEmbeddedMetadata = async(task: LX.Download.DownloadTask, sourceBytes: number, signal: AbortSignal) => {
   if (!task.filePath) return
   const previous = taskMetadataWrites.get(task)
   if (previous?.path === task.filePath) {
-    try { await waitForPromise(previous.promise, signal) } catch (error) { logDownloadError(error) }
+    try { await waitForPromise(previous.promise, signal) } catch (error) { handleTagError(task, error) }
     return
   }
   const info = task.musicInfo
@@ -589,6 +634,8 @@ const writeEmbeddedMetadata = async(task: LX.Download.DownloadTask, signal: Abor
     }
     if (signal.aborted || !isCurrentTask(task)) return
     const writing = writeDownloadMetadata(path, {
+      writeId: tagWriteId(task.id, task.nativeId, path),
+      sourceBytes,
       name: info.name,
       singer: info.singer,
       albumName: info.meta.albumName,
@@ -598,7 +645,7 @@ const writeEmbeddedMetadata = async(task: LX.Download.DownloadTask, signal: Abor
     coverIO = writing
     await waitForPromise(writing, signal)
   } catch (error) {
-    logDownloadError(error)
+    handleTagError(task, error)
   } finally {
     if (picPath && releaseCover) cleanupCoverAfter(coverIO ?? Promise.resolve(), picPath, releaseCover)
   }
@@ -685,7 +732,7 @@ const completeTask = async(task: LX.Download.DownloadTask, state: NativeDownload
     fileName: state.fileName ?? task.fileName,
     error: undefined,
   }, true)) return
-  await writeEmbeddedMetadata(task, signal)
+  await writeEmbeddedMetadata(task, actualSize, signal)
   if (signal.aborted || !isCurrentTask(task)) return
   const localInfo: LX.Music.MusicInfoLocal = {
     id: state.filePath,
@@ -1370,7 +1417,7 @@ export const removeTasks = async(ids: string[], deleteFile = false) => {
         }
         replaceTasks(tasks.filter(task => !pageIds.has(task.id)))
         await persistNow()
-        await executeCleanup(key, record)
+        await finishRemoval(key, record)
       }
     } finally { notify(); void processQueue().catch(logDownloadError) }
   })

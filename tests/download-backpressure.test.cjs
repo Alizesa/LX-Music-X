@@ -1,6 +1,7 @@
 const assert = require('node:assert/strict')
 const { test } = require('node:test')
 const { spawnSync } = require('node:child_process')
+const { createHash } = require('node:crypto')
 const { harness, task, load, deferred, flush } = require('./helpers/download-runtime.cjs')
 const runTest = process.env.LX_DOWNLOAD_GC_CHILD ? () => {} : test
 
@@ -88,7 +89,7 @@ const finalizationHarness = (stage = 'pic', count = 12, pending = 0) => {
       addDownloadHistory: async items => { items.forEach(item => history.set(item.id, item)) },
       removeDownloadHistory: async() => [],
     },
-    '@/utils/fs': { privateStorageDirectoryPath: '/private', temporaryDirectoryPath: '/temp', unlink: async() => {} },
+    '@/utils/fs': { privateStorageDirectoryPath: '/private', temporaryDirectoryPath: '/temp', existsFile: async path => !path.endsWith('.ready'), unlink: async() => {} },
     '@/utils/localMediaMetadata': { writeDownloadMetadata: () => { tags++; return stage === 'tags' ? gate.promise : Promise.resolve() } },
     '@/utils/nativeModules/download': {
       onDownloadUpdate: callback => { listener = callback },
@@ -97,7 +98,7 @@ const finalizationHarness = (stage = 'pic', count = 12, pending = 0) => {
       removeDownload: async() => {},
       pauseDownload: async() => {},
     },
-    '@/utils/tools': {},
+    '@/utils/tools': { toMD5: text => createHash('md5').update(text).digest('hex') },
     '@/utils/common': { sizeFormate: String },
   }, {
     setTimeout: (fn, delay) => { const id = ++nextTimer; clock.set(id, { fn, delay }); return id },

@@ -166,7 +166,10 @@ for (const deleteFile of [false, true]) {
 
 test('unconfirmed bitrate or FLAC resolution cannot silently claim a download tier', () => {
   assert.throws(() => validateDownloadMedia('128k', { readable: true, mime: 'audio/mp4a-latm' }), /bitrate_unavailable/)
-  assert.throws(() => validateDownloadMedia('flac', { readable: true, mime: 'audio/flac' }), /quality_mismatch/)
+  for (const spec of [{}, { sampleRate: 44100 }, { sampleRate: 0 }, { bitDepth: Infinity }, { bitDepth: 40 }]) {
+    for (const quality of ['flac', 'flac24bit']) assert.throws(() => validateDownloadMedia(quality, { readable: true, mime: 'audio/flac', ...spec }), /metadata_unavailable/)
+  }
+  assert.equal(validateDownloadMedia('flac24bit', { readable: true, mime: 'audio/flac', bitDepth: 24 }).extension, 'flac')
 })
 
 test('a header-only FLAC cannot be queued even when its STREAMINFO declares the full duration', async() => {

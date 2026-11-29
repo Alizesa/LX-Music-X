@@ -76,6 +76,10 @@ public final class Mp4AudioMetadataTest {
   }
 
   private static byte[] track(String codec, boolean version1, int seconds, int sampleSeconds, boolean variable, byte[] timing) throws IOException {
+    return track(codec, version1, seconds, sampleSeconds, variable, timing, new byte[0]);
+  }
+
+  private static byte[] track(String codec, boolean version1, int seconds, int sampleSeconds, boolean variable, byte[] timing, byte[] config) throws IOException {
     long duration = seconds < 0 ? -1L : seconds * 48000L;
     byte[] mdhd = version1 ? ints(0x01000000, 0, 0, 0, 0, 48000, (int) (duration >>> 32), (int) duration, 0)
         : ints(0, 0, 0, 48000, (int) duration, 0);
@@ -84,7 +88,7 @@ public final class Mp4AudioMetadataTest {
     sizes[1] = variable ? 0 : 16000;
     sizes[2] = sampleSeconds;
     for (int index = 3; index < sizes.length; index++) sizes[index] = 16000;
-    byte[] entry = box(codec, new byte[28], codec.equals("mp4a") ? esds : new byte[0]);
+    byte[] entry = box(codec, new byte[28], codec.equals("mp4a") ? esds : config);
     return box("trak", box("mdia", box("mdhd", mdhd),
         box("hdlr", ints(0, 0, type(codec.equals("avc1") ? "vide" : "soun"))),
         box("minf", box("stbl", box("stsd", ints(0, 1), entry),
@@ -112,6 +116,78 @@ public final class Mp4AudioMetadataTest {
   private static void invalid(Source source, String reason) throws IOException {
     try { read(source); throw new AssertionError("accepted invalid metadata: " + reason); }
     catch (Mp4AudioMetadata.InvalidMetadata error) { check(reason.equals(error.getMessage()), error.toString()); }
+  }
+
+  private static byte[] streamInfo(int rate, int depth, long samples) {
+    byte[] b = new byte[38]; b[0] = (byte) 128; b[3] = 34; b[4] = 16; b[6] = 16; // 4096-sample blocks
+    long packed = ((long) rate << 44) | (1L << 41) | ((long) (depth - 1) << 36) | samples;
+    for (int i = 21; i >= 14; i--) { b[i] = (byte) packed; packed >>>= 8; }
+    return b;
+  }
+
+  private static byte[] page(int flags, long granule, int serial, int seq, byte[] packet) {
+    byte[] data = new byte[28 + packet.length];
+    System.arraycopy("OggS".getBytes(StandardCharsets.US_ASCII), 0, data, 0, 4);
+    data[5] = (byte) flags;
+    for (int i = 0; i < 8; i++) data[6 + i] = (byte) (granule >>> (8 * i));
+    data[14] = (byte) serial; data[18] = (byte) seq; data[26] = 1; data[27] = (byte) packet.length;
+    System.arraycopy(packet, 0, data, 28, packet.length);
+    int sum = 0;
+    for (byte value : data) {
+      sum ^= (value & 255) << 24;
+      for (int j = 0; j < 8; j++) sum = (sum << 1) ^ (sum < 0 ? 0x04c11db7 : 0);
+    }
+    for (int i = 0; i < 4; i++) data[22 + i] = (byte) (sum >>> (8 * i));
+    return data;
+  }
+
+  private static OggFlacMetadata ogg(byte[]... pages) throws IOException {
+    Source src = new Source(); for (byte[] page : pages) src.add(page);
+    return OggFlacMetadata.read(src::readAt, src.length);
+  }
+
+  private static void flacContainers() throws Exception {
+    for (int[] pair : new int[][] {{44100, 16}, {96000, 24}}) {
+      int rate = pair[0], depth = pair[1], samples = rate * 97;
+      byte[] info = streamInfo(rate, depth, samples);
+      byte[] mp4Track = track("fLaC", false, 97, 97, false, ints(0, 1, 97, 48000), box("dfLa", ints(0), info));
+      Mp4AudioMetadata.Info mp4 = read(new Source().add(box("moov", mp4Track)).add(ints((int) MEDIA_SIZE, type("mdat"))).gap(MEDIA_SIZE - 8));
+      check(mp4.durationMs == 97000 && mp4.flac.sampleRate == rate && mp4.flac.bitDepth == depth, "dfLa STREAMINFO was not propagated");
+      byte[] mapping = {127,'F','L','A','C',1,0,0,1,'f','L','a','C'};
+      info = streamInfo(rate, depth, 16); info[4] = info[6] = 0; info[5] = info[7] = 16;
+      info[0] = 0; // Vorbis comment follows in the next Ogg packet.
+      byte[] bos = page(2, 0, 1, 0, join(mapping, info));
+      byte[] tags = page(0, 0, 1, 1, new byte[] {(byte) 132,0,0,8,0,0,0,0,0,0,0,0});
+      byte[] frame = new byte[7 + 2 * (1 + depth / 8) + 2]; // Constant stereo with inherited rate/depth.
+      frame[0] = (byte) 255; frame[1] = (byte) 248; frame[2] = 0x60; frame[3] = 0x10; frame[5] = 15;
+      FlacFrameBoundsTest.crc(frame, 0, 6, 8, 7); FlacFrameBoundsTest.crc(frame, 0, frame.length - 2, 16, 0x8005);
+      byte[] eos = page(4, 16, 1, 2, frame);
+      OggFlacMetadata result = ogg(bos, tags, eos);
+      check(result.format.sampleRate == rate && result.format.bitDepth == depth && result.samples == 16, "Ogg mapping or granule");
+      check(ogg(bos, page(2, 0, 2, 0, new byte[51]), eos) == null, "multiplex classified as pure FLAC");
+      check(ogg(bos, tags, page(4, samples, 2, 2, new byte[22])) == null, "chained stream used first resolution");
+      for (byte[] bad : new byte[][] {page(4, 15, 1, 2, frame), page(4, 16, 1, 2, new byte[22]), java.util.Arrays.copyOf(eos, eos.length - 1)}) {
+        try { ogg(bos, tags, bad); throw new AssertionError("invalid Ogg EOS accepted"); }
+        catch (IOException error) { check("incomplete_audio".equals(error.getMessage()), error.toString()); }
+      }
+      byte[] unknownInfo = streamInfo(rate, depth, 0); unknownInfo[0] = 0; unknownInfo[4] = unknownInfo[6] = 0; unknownInfo[5] = unknownInfo[7] = 64;
+      byte[] unknown = page(2, 0, 1, 0, join(mapping, unknownInfo));
+      byte[] split = new byte[7 + 2 * (1 + 64 * (depth / 8)) + 2];
+      System.arraycopy(frame, 0, split, 0, 6); split[5] = 63;
+      split[7] = split[8 + 64 * (depth / 8)] = 2; // Two verbatim subframes; packet spans two pages.
+      FlacFrameBoundsTest.crc(split, 0, 6, 8, 7); FlacFrameBoundsTest.crc(split, 0, split.length - 2, 16, 0x8005);
+      byte[] prefix = page(0, -1, 1, 2, java.util.Arrays.copyOf(split, 255));
+      byte[] suffix = java.util.Arrays.copyOfRange(split, 255, split.length);
+      check(ogg(unknown, tags, prefix, page(5, 64, 1, 3, suffix)).samples == 64, "continued Ogg FLAC with unknown input count");
+      byte[] wrongCrc = suffix.clone(); wrongCrc[wrongCrc.length - 1] ^= 1;
+      for (byte[] bad : new byte[][] {page(5, 65, 1, 3, suffix), page(5, 64, 1, 4, suffix), page(5, 64, 1, 3, wrongCrc)}) {
+        try { ogg(unknown, tags, prefix, bad); throw new AssertionError("accepted uncorroborated continued packet"); }
+        catch (IOException error) { check("incomplete_audio".equals(error.getMessage()), error.toString()); }
+      }
+      eos[eos.length - 1] ^= 1;
+      try { ogg(bos, tags, eos); throw new AssertionError("bad Ogg CRC accepted"); }
+      catch (IOException error) { check("incomplete_audio".equals(error.getMessage()), error.toString()); }
+    }
   }
 
   public static void main(String[] args) throws Exception {
@@ -202,6 +278,8 @@ public final class Mp4AudioMetadataTest {
     Source brokenTags = new Source().add(box("moov", track("mp4a", false, 97, 97), box("udta", new byte[4])))
         .add(ints((int) MEDIA_SIZE, type("mdat"))).gap(MEDIA_SIZE - 8);
     check(read(brokenTags).durationMs == 97000, "malformed diagnostic tags invalidated valid audio");
+    com.localmediametadata.DownloadTagFileTest.run();
+    flacContainers();
     FlacFrameBoundsTest.run();
     com.guichaguri.trackplayer.service.player.CachedAudioFileTest.run();
     System.out.println("Audio fixtures passed");
