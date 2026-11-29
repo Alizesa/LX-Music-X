@@ -1,11 +1,11 @@
 {
   "schemaVersion": 1,
   "versionCodeBase": 100000,
-  "sequence": 20,
+  "sequence": 21,
   "lastStableVersion": "1.9.5",
   "nextTargetVersion": "1.9.6",
   "branches": {
-    "Next": "f08099c5205fd658e753bf5ac100962fa3302273",
+    "Next": "64fa4fc403fd05ccc253d4ff99f8a2cb310e9d2f",
     "master": "f08099c5205fd658e753bf5ac100962fa3302273"
   },
   "events": {},
@@ -327,6 +327,17 @@
         "desc": "- fix: cancel Android background timer messages at their source (f08099c5)\n- perf: reuse bounded disk audio proofs only while the native spans match (56544668)\n- fix: retain queue deletion records only during playlist completion (19583b02)\n- fix: bound fragment journal recovery and back off failed cleanup (144bdfa0)\n- fix: withdraw cancelled download catalog lookups and release their consumers (53d81a66)\n- fix: release owned React Native response blobs on every exit (49a52e8a)\n- fix: cool down definitively rejected CDN targets without disabling proxies (37d57404)\n- fix: isolate waiter deadlines on shared audio probes (12be33a3)\n- fix: preserve relative QQ candidates and select only exact download tiers (68a97258)\n- fix: discard rejected QQ account redirect probes before fallback (5a29a4e4)\n- fix: keep sources eligible after probe transport errors (0f3afafb)\n- fix: revalidate complete player-cache bytes without contacting the CDN (70bd22a4)\n- fix: retain catalog duration through album and download fallback (11c1ac0d)\n- fix: verify FLAC frame bounds before accepting truncated downloads (1a4d7f3c)\n- fix: keep audio proxies eligible after CDN failures (3c365e99)\n- fix: support redirected audio sources (072c0b09)\n- fix: validate audio completeness across all music sources (23c9eb73)"
       },
       "publishedAt": "2026-11-28T05:40:42.041Z"
+    },
+    "Next/64fa4fc403fd05ccc253d4ff99f8a2cb310e9d2f": {
+      "branch": "Next",
+      "sourceSha": "64fa4fc403fd05ccc253d4ff99f8a2cb310e9d2f",
+      "before": "f08099c5205fd658e753bf5ac100962fa3302273",
+      "channel": "next",
+      "sequence": 21,
+      "version": "1.9.6-next.21",
+      "versionCode": 100021,
+      "tag": "v1.9.6-next.21",
+      "status": "allocated"
     }
   },
   "channels": {
