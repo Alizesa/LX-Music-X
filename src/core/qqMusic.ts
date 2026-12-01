@@ -1,3 +1,4 @@
+import { withRequestSignal } from '@/utils/musicSdk/requestScope'
 import { httpFetch } from '@/utils/request'
 import { throwIfAborted, withAbort } from '@/utils/abort'
 import {
@@ -17,7 +18,7 @@ import {
 } from '@/utils/data'
 import { toNewMusicInfo, decodeName } from '@/utils'
 import musicSdk from '@/utils/musicSdk'
-import { clearPlaylistSongsCache } from './qqMusicPlaylistSongsCache'
+import { cancelPlaylistReads, clearPlaylistSongsCache, readPlaylistSongs } from './qqMusicPlaylistSongsCache'
 import CookieManager from '@react-native-cookies/cookies'
 import {
   QQ_APP_USER_AGENT,
@@ -212,6 +213,7 @@ const changeQQMusicSession = async<T>(change: () => Promise<T>): Promise<T> => {
   pendingSessionChanges++
   refreshPromise = null
   refreshRetryAt = 0
+  cancelPlaylistReads()
   try {
     return await queueSessionWrite(change)
   } finally {
@@ -1352,7 +1354,8 @@ export const getQQMusicDailyRecommendations = async(cookie: string): Promise<LX.
 
 // 现代接口，分页取全量。也是唯一能取到"我喜欢"(dirid=201)的方式
 // dirid 是「虚拟歌单」的编号（201=我喜欢，202=每日推荐）。给了 dirid 就不看 disstid。
-const fetchPlaylistSongsByDiss = async(cookie: string, playlistId: string, dirid = 0) => {
+const fetchPlaylistSongsByDiss = async(cookie: string, playlistId: string, dirid = 0, signal?: AbortSignal) => {
+  throwIfAborted(signal)
   const cookies = parseQQMusicCookie(cookie)
   // 未登录时别走这条需要鉴权的通道：它必然失败，白白多一次请求。
   // 直接返回空，让上层落到公开的旧接口（公开歌单不需要登录也能取）。
@@ -1380,7 +1383,8 @@ const fetchPlaylistSongsByDiss = async(cookie: string, playlistId: string, dirid
           },
         },
       },
-    })
+    }, true, signal)
+    throwIfAborted(signal)
     const block = body?.playlist
     if (Number(block?.code ?? 0) !== 0) {
       // 首页就失败说明这个歌单取不到，交给上层换接口；后续页失败则保留已取到的部分
@@ -1402,29 +1406,52 @@ const fetchPlaylistSongsByDiss = async(cookie: string, playlistId: string, dirid
   return songs
 }
 
-export const getQQMusicPlaylistSongs = async(cookie: string, playlistId: string, directoryId?: number) => {
+export const getQQMusicPlaylistSongs = async(cookie: string, playlistId: string, directoryId?: number, signal?: AbortSignal) => {
+  throwIfAborted(signal)
   // 现代接口优先，旧接口兜底，最后退回公开的 SDK 接口
   try {
     const dirid = directoryId ?? (Number(playlistId) === LIKED_PLAYLIST_DIRID ? LIKED_PLAYLIST_DIRID : 0)
-    const songs = await fetchPlaylistSongsByDiss(cookie, playlistId, dirid)
+    const songs = await fetchPlaylistSongsByDiss(cookie, playlistId, dirid, signal)
     if (songs.length) return songs
   } catch (error) {
+    throwIfAborted(signal)
     console.warn('[QQMusic] CgiGetDiss failed:', error instanceof Error ? error.message : error)
   }
   // 歌单详情本身是公开的，但仍带上账号 Cookie：QQ 对私有歌单需要它
   try {
     const uin = getQQMusicUin(cookie)
     const url = `${QQ_PLAYLIST_DETAIL_URL}?type=1&json=1&utf8=1&onlysong=0&new_format=1&disstid=${encodeURIComponent(playlistId)}&loginUin=${encodeURIComponent(uin)}&hostUin=${encodeURIComponent(uin)}&format=json&inCharset=utf8&outCharset=utf-8&notice=0&platform=yqq.json&needNewCode=0`
-    const body = await request(url, cookie)
+    const body = await request(url, cookie, {}, true, signal)
+    throwIfAborted(signal)
     const rawSongs: any[] = Array.isArray(body?.cdlist?.[0]?.songlist) ? body.cdlist[0].songlist : []
     if (rawSongs.length) return mapSongs(rawSongs)
   } catch (error) {
+    throwIfAborted(signal)
     console.warn('[QQMusic] playlist detail fallback failed:', error instanceof Error ? error.message : error)
   }
-  return getQQMusicPlaylistSongsFallback(playlistId)
+  return getQQMusicPlaylistSongsFallback(playlistId, signal)
 }
 
-export const getQQMusicPlaylistSongsFallback = async(playlistId: string) => {
-  const result = await (musicSdk.tx.songList.getListDetail(playlistId) as Promise<{ list: any[] }>)
+export const getQQMusicPlaylistSongsFallback = async(playlistId: string, signal?: AbortSignal) => {
+  const sdk = withRequestSignal(musicSdk.tx.songList, signal)
+  const result = await withAbort(sdk.getListDetail(playlistId) as Promise<{ list: any[] }>, signal)
+  throwIfAborted(signal)
   return result.list.map(item => toNewMusicInfo(item)) as LX.Music.MusicInfoOnline[]
+}
+
+/** 页面浏览可共享缓存及在途读取；写入后的校验仍走独立的服务器读取，不能借用写前快照。 */
+export const loadQQPlaylistSongs = async(id: string, force: boolean, signal?: AbortSignal, dirId?: number) => {
+  throwIfAborted(signal)
+  const generation = sessionGeneration
+  if (pendingSessionChanges) throw new QQMusicSessionExpiredError()
+  const songs = await readPlaylistSongs(generation, id, dirId, force, signal, async sharedSignal => {
+    const session = await withAbort(getQQMusicSession(), sharedSignal)
+    throwIfAborted(sharedSignal)
+    if (session.generation !== generation || !isQQMusicSessionCurrent(session)) throw new QQMusicSessionExpiredError()
+    if (!session.cookie) throw new Error(global.i18n.t('qq_not_logged_in'))
+    return getQQMusicPlaylistSongs(session.cookie, id, dirId, sharedSignal)
+  })
+  throwIfAborted(signal)
+  if (generation !== sessionGeneration || pendingSessionChanges) throw new QQMusicSessionExpiredError()
+  return songs
 }

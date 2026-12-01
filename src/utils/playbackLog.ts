@@ -1,6 +1,6 @@
 import BackgroundTimer from 'react-native-background-timer'
 import * as fs from '@/utils/fs'
-import { createDebugLogWriter, utf8Size } from './debugLogWriter'
+import { createDebugLogWriter } from './debugLogWriter'
 
 export type PlaybackLogFields = Record<string, unknown>
 export interface PlaybackLogContext { playId?: string, preloadId?: string, urlId?: string }
@@ -118,18 +118,8 @@ export const clearPlaybackLogs = async() => {
   playbackLog('log.cleared', getPlaybackLogSnapshot)
   notify()
 }
-export const readPlaybackLogs = async(preview = false) => {
-  const text = await writer.read()
-  if (!preview) return text
-  let size = 0
-  const lines: string[] = []
-  for (const line of text.trimEnd().split('\n').reverse()) {
-    size += utf8Size(line)
-    if (size > 64 * 1024 || lines.length >= 200) break
-    lines.push(line)
-  }
-  return lines.reverse().join('\n')
-}
+export const readPlaybackLogs = async(preview = false) =>
+  preview ? writer.readTail(64 * 1024, 200, fs.readLogRange) : writer.read()
 export const exportPlaybackLogs = async() => {
   playbackLog('snapshot.export', getPlaybackLogSnapshot)
   return `LX Music playback diagnostic\n${JSON.stringify(getPlaybackLogSnapshot(), null, 2)}\n\n${await readPlaybackLogs()}`

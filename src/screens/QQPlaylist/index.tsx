@@ -15,10 +15,9 @@ import { setComponentId } from '@/core/common'
 import { COMPONENT_IDS, LIST_IDS, QQ_HEART_RADAR_PLAYLIST_ID } from '@/config/constant'
 import { setTempList } from '@/core/list'
 import { createPlaySelection, playList } from '@/core/player/player'
-import { getQQMusicPlaylistSongs, getQQMusicSession } from '@/core/qqMusic'
+import { loadQQPlaylistSongs, getQQMusicSession } from '@/core/qqMusic'
 import { refreshQQMusicHomeDaily, refreshQQMusicHomeRadar } from '@/core/qqMusicHome'
 import { getQQMusicLikedSongs, isQQMusicLikedSongsStale, loadQQMusicLikedSongsCache, refreshQQMusicLikedSongs, releaseQQMusicLikedSongs, retainQQMusicLikedSongs, toggleQQMusicPlaylistCollected } from '@/core/qqMusicFavorite'
-import { cachePlaylistSongs, getCachedPlaylistSongs, getPlaylistSongsCacheVersion } from '@/core/qqMusicPlaylistSongsCache'
 import { QQ_DAILY_PLAYLIST_ID, playQQMusicDailyPlaylist, playQQMusicHeartRadarPlaylist } from '@/core/qqMusicDailyPosition'
 import {
   getQQMusicDailyPlaylistCache,
@@ -118,6 +117,7 @@ export default ({ componentId, info }: Props) => {
   const visibleRef = useRef(visible)
   visibleRef.current = visible
   const requestVersion = useRef(0)
+  const pageRead = useRef<AbortController | null>(null)
   // 头图上那个收藏角标的状态。初始值来自进页面时带的 subscribed，点完就地翻转
   const [collected, setCollected] = useState(info.subscribed === true)
   const [collecting, setCollecting] = useState(false)
@@ -159,6 +159,8 @@ export default ({ componentId, info }: Props) => {
   const load = useCallback(async(force: boolean) => {
     if (!visibleRef.current) return
     const version = ++requestVersion.current
+    pageRead.current?.abort()
+    const controller = pageRead.current = new AbortController()
     listRef.current?.setStatus('refreshing')
     try {
       let songs: LX.Music.MusicInfoOnline[]
@@ -188,18 +190,7 @@ export default ({ componentId, info }: Props) => {
         }
         songs = getQQMusicLikedSongs() ?? await loadQQMusicLikedSongsCache()
       } else {
-        // 打开过的歌单同样读缓存，只有下拉刷新才联网
-        const cached = force ? null : await getCachedPlaylistSongs(info.id)
-        if (cached) {
-          songs = cached
-        } else {
-          const { cookie } = await getQQMusicSession()
-          if (!cookie) throw new Error(t('qq_not_logged_in'))
-          // 拿到当前账号后再记版本：请求期间换号的话，结果不再写回新账号的缓存
-          const cacheVersion = getPlaylistSongsCacheVersion()
-          songs = await getQQMusicPlaylistSongs(cookie, info.id)
-          void cachePlaylistSongs(info.id, songs, cacheVersion)
-        }
+        songs = await loadQQPlaylistSongs(info.id, force, controller.signal)
       }
       if (version !== requestVersion.current || !visibleRef.current) return
       songsRef.current = songs
@@ -210,6 +201,8 @@ export default ({ componentId, info }: Props) => {
       if (version !== requestVersion.current || !visibleRef.current) return
       listRef.current?.setStatus('error')
       toast(error instanceof Error ? error.message : t('qq_load_failed'), 'long')
+    } finally {
+      if (pageRead.current === controller) pageRead.current = null
     }
   }, [info.daily, info.id, info.liked, info.radar, t])
 
@@ -221,6 +214,8 @@ export default ({ componentId, info }: Props) => {
     void load(false)
     return () => {
       requestVersion.current += 1
+      pageRead.current?.abort()
+      pageRead.current = null
       songsRef.current = []
       if (info.liked) releaseQQMusicLikedSongs(reason)
     }

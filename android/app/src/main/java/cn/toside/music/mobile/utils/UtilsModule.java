@@ -34,6 +34,8 @@ import com.facebook.react.uimanager.UIManagerModule;
 import com.facebook.react.views.scroll.ReactScrollView;
 
 import java.io.File;
+import java.io.RandomAccessFile;
+import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 import java.util.Objects;
 
@@ -57,6 +59,26 @@ public class UtilsModule extends ReactContextBaseJavaModule implements Component
   @Override
   public String getName() {
     return "UtilsModule";
+  }
+
+  @ReactMethod
+  public void readLogRange(String path, int offset, int length, Promise promise) {
+    try {
+      File file = new File(path).getCanonicalFile();
+      if (!reactContext.getFilesDir().getCanonicalFile().equals(file.getParentFile()) ||
+          !("playback-debug.log".equals(file.getName()) || "playback-debug.log.1".equals(file.getName())) ||
+          offset < 0 || length < 0 || length > 65537) {
+        throw new IllegalArgumentException("Invalid log range");
+      }
+      try (RandomAccessFile input = new RandomAccessFile(file, "r")) {
+        input.seek(offset);
+        byte[] data = new byte[length];
+        input.readFully(data);
+        promise.resolve(new String(data, StandardCharsets.UTF_8));
+      }
+    } catch (Exception error) {
+      promise.reject("LOG_READ_FAILED", error);
+    }
   }
 
   @ReactMethod

@@ -107,7 +107,7 @@ const harness = ({
     '@/utils/data': data,
     '@/utils': { decodeName: value => value },
     '@/utils/musicSdk': {},
-    './qqMusicPlaylistSongsCache': { clearPlaylistSongsCache: async() => {} },
+    './qqMusicPlaylistSongsCache': { clearPlaylistSongsCache: async() => {}, cancelPlaylistReads() {} },
     '@react-native-cookies/cookies': { default: { get: async() => ({}), flush: async() => {} } },
     './qqMusicCookie': cookie,
     './qqMusicLogin': { hasQQMusicRefreshCredential: () => false },

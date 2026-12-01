@@ -13,6 +13,7 @@ const ioHarness = () => {
     existsFile: async path => { calls.push('exists'); return values.has(path) },
     stat: async path => ({ size: Buffer.byteLength(values.get(path) ?? '') }),
     readFile: async path => { calls.push('read'); return values.get(path) ?? '' },
+    readLogRange: async(path, offset, length) => Buffer.from(values.get(path) ?? '').subarray(offset, offset + length).toString(),
     writeFile: async(path, data) => { calls.push('write'); values.set(path, data) },
     appendFile: async(path, data) => { calls.push('append'); values.set(path, (values.get(path) ?? '') + data) },
     moveFile: async(from, to) => { calls.push('move'); values.set(to, values.get(from)); values.delete(from) },
@@ -571,3 +572,26 @@ for (const writable of [true, false]) {
     assert.equal(JSON.stringify(entries).includes('secret'), false)
   })
 }
+
+test('diagnostic preview reads at most 64 KiB plus one boundary byte; full export still reads both files', async() => {
+  const h = ioHarness(); const path = '/private/playback-debug.log'
+  const line = '字'.repeat(37) + '🎵\n'; const content = line.repeat(8000)
+  h.values.set(path + '.1', content); h.values.set(path, 'recent\n')
+  const ranges = []; const range = h.files.readLogRange
+  h.files.readLogRange = async(file, start, count) => { ranges.push([start, count]); return range(file, start, count) }
+  const log = load('src/utils/playbackLog.ts', { 'react-native-background-timer': { default: h.clock }, '@/utils/fs': h.files, './debugLogWriter': writerModule })
+  const preview = await log.readPlaybackLogs(true)
+  assert.equal(preview, line.repeat(199) + 'recent'); assert.equal(h.calls.includes('read'), false)
+  assert.equal(ranges.reduce((sum, [, count]) => sum + count, 0), 65537)
+  assert.equal(await log.readPlaybackLogs(), content + 'recent\n')
+})
+
+test('tail reads never display a partial UTF-8 line, even at an exact newline or across log rotation', async() => {
+  const h = ioHarness(); h.values.set('/log.1', '旧\né\n'); h.values.set('/log', '二\n')
+  const writer = writerModule.createDebugLogWriter(h.files, h.clock, '/log')
+  assert.equal(await writer.readTail(7, 3, h.files.readLogRange), 'é\n二')
+  assert.equal(await writer.readTail(5, 3, h.files.readLogRange), '二')
+  assert.equal(await writer.readTail(3, 3, h.files.readLogRange), '')
+  assert.equal(await writer.readTail(100, 2, h.files.readLogRange), 'é\n二')
+  assert.equal(await writer.read(), '旧\né\n二\n')
+})

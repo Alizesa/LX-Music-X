@@ -1,3 +1,4 @@
+import { NativeModules } from 'react-native'
 import RNFS from 'react-native-fs'
 import {
   Dirs,
@@ -37,6 +38,14 @@ export const mkdir = async(path: string) => FileSystem.mkdir(path)
 
 export const stat = async(path: string) => FileSystem.stat(path)
 export const hash = async(path: string, algorithm: HashAlgorithm) => FileSystem.hash(path, algorithm)
+
+/** 私有诊断日志的 UTF-8 尾读；只读指定字节，不把整个文件送过桥。 */
+export const readLogRange = async(path: string, offset: number, length: number): Promise<string> => {
+  if (typeof NativeModules.UtilsModule.readLogRange === 'function') return NativeModules.UtilsModule.readLogRange(path, offset, length) as Promise<string>
+  // 旧 APK 的开发 bundle 仍可看小日志；绝不为了预览大文件回退到整份读取。
+  if (!offset && length <= 65537 && (await stat(path)).size === length) return FileSystem.readFile(path, 'utf8')
+  throw new Error('Update the app to preview large logs')
+}
 
 export const readFile = async(path: string, encoding?: Encoding) => FileSystem.readFile(path, encoding)
 

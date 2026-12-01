@@ -1,3 +1,4 @@
+import { throwIfAborted, withAbort } from '@/utils/abort'
 import {
   getQQMusicPlaylistSongsCache,
   getQQMusicPlaylistSongsIndex,
@@ -154,18 +155,24 @@ const ensureMigrated = async() => {
   return migratePromise
 }
 
-export const getCachedPlaylistSongs = async(id: string): Promise<LX.Music.MusicInfoOnline[] | null> => {
+export const getCachedPlaylistSongs = async(id: string, signal?: AbortSignal): Promise<LX.Music.MusicInfoOnline[] | null> => {
+  throwIfAborted(signal)
   const version = cacheGeneration
   try {
     await ensureMigrated()
+    throwIfAborted(signal)
+    // 写后失效/刷新可能仍在提交，不能在删除旧索引途中再读到旧条目。
+    await writeQueue
   } catch (error) {
     // 迁移失败时退回旧 key，尽量不丢离线缓存
+    throwIfAborted(signal)
     if (version !== cacheGeneration) return null
     const legacy = await getQQMusicPlaylistSongsCache().catch(
       (): Record<string, { songs: LX.Music.MusicInfoOnline[], savedAt: number }> => ({}),
     )
     return version === cacheGeneration ? legacy[id]?.songs ?? null : null
   }
+  throwIfAborted(signal)
   if (version !== cacheGeneration) return null
 
   let index: QQMusicPlaylistSongsIndex | null
@@ -175,6 +182,7 @@ export const getCachedPlaylistSongs = async(id: string): Promise<LX.Music.MusicI
     warn('read index failed', error)
     return null
   }
+  throwIfAborted(signal)
   const entry = index?.[id]
   if (!entry) return null
 
@@ -186,6 +194,7 @@ export const getCachedPlaylistSongs = async(id: string): Promise<LX.Music.MusicI
     warn('read item failed', error)
     return null
   }
+  throwIfAborted(signal)
   if (version !== cacheGeneration) return null
   if (!item || !Array.isArray(item.songs)) {
     // 索引有、数据丢失/损坏：异步修索引，按 savedAt CAS，避免删掉刚写入的新条目
@@ -211,7 +220,7 @@ export const getCachedPlaylistSongs = async(id: string): Promise<LX.Music.MusicI
   return songs
 }
 
-export const cachePlaylistSongs = async(id: string, songs: LX.Music.MusicInfoOnline[], version = cacheGeneration) => {
+const cachePlaylistSongs = async(id: string, songs: LX.Music.MusicInfoOnline[], version: number, current: () => boolean) => {
   if (version !== cacheGeneration) return
   try {
     await ensureMigrated()
@@ -222,7 +231,7 @@ export const cachePlaylistSongs = async(id: string, songs: LX.Music.MusicInfoOnl
 
   try {
     await enqueue(async() => {
-      if (version !== cacheGeneration) return
+      if (version !== cacheGeneration || !current()) return
       const savedAt = Date.now()
       // 数据先写：索引指向的内容一定已经存在
       await saveQQMusicPlaylistSongsItem(id, { savedAt, songs })
@@ -258,9 +267,70 @@ export const cachePlaylistSongs = async(id: string, songs: LX.Music.MusicInfoOnl
   }
 }
 
+type Songs = LX.Music.MusicInfoOnline[]
+interface PlaylistRead {
+  id: string
+  force: boolean
+  saving: boolean
+  users: number
+  controller: AbortController
+  promise: Promise<Songs>
+}
+const reads = new Map<string, PlaylistRead>()
+
+export const cancelPlaylistReads = (id?: string) => {
+  for (const [key, read] of reads) {
+    if (id != null && read.id !== id) continue
+    reads.delete(key)
+    read.controller.abort()
+  }
+}
+
+export const readPlaylistSongs = async(generation: number, id: string, dirId: number | undefined, force: boolean,
+  signal: AbortSignal | undefined, fetch: (signal: AbortSignal) => Promise<Songs>): Promise<Songs> => {
+  throwIfAborted(signal)
+  const key = JSON.stringify([generation, id, dirId ?? 0])
+  let task = reads.get(key)
+  if (!task || (force && task.saving)) {
+    const read: PlaylistRead = { id, force, saving: false, users: 0, controller: new AbortController(), promise: Promise.resolve([]) }
+    reads.set(key, read)
+    const version = cacheGeneration
+    const shared = read.controller.signal
+    const current = () => reads.get(key) === read
+    const forget = () => { if (current()) reads.delete(key) }
+    read.promise = (async() => {
+      if (!read.force) {
+        const cached = await withAbort(getCachedPlaylistSongs(id, shared), shared)
+        throwIfAborted(shared)
+        if (!read.force && cached) return cached
+      }
+      const songs = await withAbort(fetch(shared), shared)
+      throwIfAborted(shared)
+      // 已完成的读只提交一次，不阻塞显示；落盘期间普通打开仍能复用结果。
+      read.saving = true
+      void cachePlaylistSongs(id, songs, version, current).finally(forget)
+      return songs
+    })().finally(() => { if (!read.saving) forget() })
+    task = read
+  } else if (force) task.force = true // 已在读磁盘时，下拉刷新也必须联系服务器
+
+  const read = task
+  read.users++
+  let released = false
+  const release = () => {
+    if (released) return
+    released = true
+    if (--read.users || read.saving || reads.get(key) !== read) return
+    reads.delete(key)
+    read.controller.abort()
+  }
+  try { return await withAbort(read.promise, signal, release) } finally { release() }
+}
+
 /** 往歌单里加/删歌之后调用，别让界面再拿旧的列表 */
 export const dropCachedPlaylistSongs = async(id: string, version = cacheGeneration) => {
   if (version !== cacheGeneration) return
+  cancelPlaylistReads(id)
   try {
     await ensureMigrated()
   } catch (error) {
@@ -292,6 +362,7 @@ export const dropCachedPlaylistSongs = async(id: string, version = cacheGenerati
 export const clearPlaylistSongsCache = async() => {
   // 同步递增：正在网络上的旧请求返回后会因为这个版本不符而不写回
   cacheGeneration++
+  cancelPlaylistReads()
   try {
     await enqueue(async() => {
       // 旧 key 和索引一批删掉，避免清理中途崩溃后旧数据又被迁移

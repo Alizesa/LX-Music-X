@@ -36,11 +36,11 @@ export const createDebugLogWriter = (files: LogFiles, timers: Timers, path: stri
   let generation = 0
   let timer: number | null = null
   let writing: Promise<void> | null = null
-  let io: Promise<unknown> = Promise.resolve()
+  let io: Promise<void> = Promise.resolve()
 
   const enqueue = async<T>(work: () => Promise<T>): Promise<T> => {
     const result = io.then(work)
-    io = result.catch(onError)
+    io = result.then(() => {}, onError)
     return result
   }
   const clearTimer = () => {
@@ -136,6 +136,28 @@ export const createDebugLogWriter = (files: LogFiles, timers: Timers, path: stri
       return enqueue(async() => {
         await ensure()
         return `${await files.readFile(previous)}${await files.readFile(path)}`
+      })
+    },
+    async readTail(maxBytes: number, maxLines: number, readRange: (path: string, offset: number, length: number) => Promise<string>) {
+      await flush()
+      return enqueue(async() => {
+        await ensure()
+        // 多读一个字节判断左边界：即使从 UTF-8 字符内部切入，也不展示残缺的第一行。
+        let budget = maxBytes + 1
+        let text = ''
+        for (const file of [path, previous]) {
+          const size = file === path ? bytes! : (await files.stat(file)).size
+          const count = Math.min(budget, size)
+          if (count) text = await readRange(file, size - count, count) + text
+          budget -= count
+          if (!budget) break
+        }
+        if (!budget) {
+          const boundary = text.indexOf('\n')
+          if (boundary < 0) return ''
+          text = text.slice(boundary + 1)
+        }
+        return text.trimEnd().split('\n').slice(-maxLines).join('\n')
       })
     },
     async clear() {

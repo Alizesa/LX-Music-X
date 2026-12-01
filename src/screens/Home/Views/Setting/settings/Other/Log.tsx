@@ -18,9 +18,14 @@ export default memo(() => {
   const isUnmountedRef = useRef(true)
   const [isEnableUserApiLog, setIsEnableUserApiLog] = useState(global.lx.isEnableUserApiLog)
 
+  const shown = useRef(false)
+  const revision = useRef(0)
+  const hide = () => { shown.current = false; revision.current++; setLogText('') }
   const getErrorLog = () => {
+    if (!shown.current) return
+    const request = ++revision.current
     void getLogs().then(log => {
-      if (isUnmountedRef.current) return
+      if (isUnmountedRef.current || request !== revision.current) return
       const logArr = log.split(/^----lx log----\n|\n----lx log----\n|\n----lx log----$/)
       // console.log(logArr)
       logArr.reverse()
@@ -29,6 +34,7 @@ export default memo(() => {
   }
 
   const openLogModal = () => {
+    shown.current = true
     getErrorLog()
     alertRef.current?.setVisible(true)
   }
@@ -65,6 +71,7 @@ export default memo(() => {
       </SubTitle>
       <ConfirmAlert
         ref={alertRef}
+        onHide={hide}
         cancelText={t('setting_other_log_btn_hide')}
         confirmText={t('setting_other_log_btn_clean')}
         onConfirm={handleCleanLog}
