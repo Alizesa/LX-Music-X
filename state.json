@@ -546,11 +546,5 @@
     "owner": "46565329463/1/cb1707ce-983b-41c5-8e70-7cb0be3afc0f",
     "expiresAt": 1796094719732,
     "protocol": 2
-  },
-  "promotionLock": {
-    "owner": "46565329463/1/cb1707ce-983b-41c5-8e70-7cb0be3afc0f",
-    "expiresAt": 1796094747473,
-    "protocol": 2,
-    "writeExpiresAt": 1796094747473
   }
 }
