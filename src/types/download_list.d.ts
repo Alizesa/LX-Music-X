@@ -78,6 +78,8 @@ declare namespace LX {
       quality: LX.Quality
       /** 按 QQ 曲库最高音质确定的下载档位，重试时继续保持。 */
       requestedQuality?: LX.Quality
+      /** 新任务已按本次选择和歌曲快照定档，恢复/重试不再探测曲库。 */
+      qualityPlanned?: boolean
       status: DownloadTaskStatus
       progress: ProgressInfo
       fileName: string

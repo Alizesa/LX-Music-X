@@ -11,7 +11,7 @@ const createHarness = async({ active = [], history = [], receipts = new Map(), c
   const partialOwners = new Map()
   const protectedPaths = new Set()
   const stoppedCovers = []
-  const appSettings = { 'download.fileName': '\u6b4c\u540d', 'download.quality': '128k', ...downloadSettings }
+  const appSettings = { 'download.fileName': '\u6b4c\u540d', ...downloadSettings }
   const settings = { failLocal: false, failUnlink: null, failAck: false, failTags: false }
   await disk.data.saveDownloadActiveTasks(active)
   await disk.data.saveDownloadTasksMigrated()
@@ -24,6 +24,7 @@ const createHarness = async({ active = [], history = [], receipts = new Map(), c
   const start = () => {
     const data = disk.createData()
     const historyApi = load('src/core/downloadHistory.ts', { '@/config/constant': constants, '@/utils/data': data })
+    const catalogApi = load('src/core/downloadCatalog.ts', { '@/utils/musicSdk/tx/musicInfo': { default: probeMusicInfo } })
     const clock = new Map(); let nextTimer = 0; let listener
     const api = load('src/core/download.ts', {
       '@/core/list': {
@@ -50,7 +51,7 @@ const createHarness = async({ active = [], history = [], receipts = new Map(), c
         },
       }),
       './downloadHistory': historyApi,
-      './downloadCatalog': load('src/core/downloadCatalog.ts', { '@/utils/musicSdk/tx/musicInfo': { default: probeMusicInfo } }),
+      './downloadCatalog': catalogApi,
       '@/utils/fs': {
         privateStorageDirectoryPath: '/private',
         temporaryDirectoryPath: '/temp',
@@ -100,6 +101,7 @@ const createHarness = async({ active = [], history = [], receipts = new Map(), c
     })
     return {
       api,
+      catalogApi,
       data,
       historyApi,
       clock,

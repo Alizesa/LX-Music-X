@@ -12,11 +12,11 @@ import { createStyle, shareMusic, toast } from '@/utils/tools'
 import { clearMusicUrlByMusic, hasMusicUrlByMusic } from '@/utils/data'
 import playerState from '@/store/player/state'
 import settingState from '@/store/setting/state'
-import { addTasks } from '@/core/download'
+import DownloadQualityPicker from '@/components/DownloadQualityPicker'
 import { changeQQMusicPlaylistMembership, loadWritableQQMusicPlaylists } from '@/core/qqMusicFavorite'
 import { useScreenVisible } from '@/utils/hooks/useScreenVisible'
 
-type Mode = 'actions' | 'add' | 'remove'
+type Mode = 'actions' | 'add' | 'remove' | 'download'
 type Playlist = LX.QQMusic.PlaylistInfo
 
 export interface MoreMenuType {
@@ -121,10 +121,7 @@ export default forwardRef<MoreMenuType>((_, ref) => {
 
   const handleDownload = () => {
     if (!musicInfo || musicInfo.source == 'local' || busy) return
-    popupRef.current?.setVisible(false)
-    void addTasks([musicInfo]).catch((error: unknown) => {
-      toast(error instanceof Error ? error.message : String(error), 'long')
-    })
+    setMode('download')
   }
 
   const handleShare = () => {
@@ -181,6 +178,11 @@ export default forwardRef<MoreMenuType>((_, ref) => {
         </ScrollView>
       )
     }
+    if (mode == 'download') {
+      return musicInfo && musicInfo.source != 'local'
+        ? <DownloadQualityPicker target={musicInfo} onConfirm={() => popupRef.current?.setVisible(false)} />
+        : null
+    }
     if (!playlists.length) {
       return <Text style={styles.empty} color={theme['c-font-label']}>{t('qq_playlist_write_empty')}</Text>
     }
@@ -215,7 +217,7 @@ export default forwardRef<MoreMenuType>((_, ref) => {
 
   const title = mode == 'actions'
     ? t('play_detail_more')
-    : t(mode == 'add' ? 'qq_playlist_add_to' : 'qq_playlist_remove_from')
+    : t(mode == 'download' ? 'download_quality' : mode == 'add' ? 'qq_playlist_add_to' : 'qq_playlist_remove_from')
 
   return (
     <Popup ref={popupRef} onHide={handleHide} title={title} position="bottom">

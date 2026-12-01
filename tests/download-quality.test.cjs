@@ -108,7 +108,7 @@ test('all selected sources use the catalog-capped FLAC tier and history retains 
   assert.equal((await h.api.addTasks([track()], 'flac24bit')).length, 0)
 })
 
-test('the playback standard-only setting does not lower explicit downloads in either route', async() => {
+test('an old stored playback standard-only setting cannot change explicitly selected downloads', async() => {
   for (const mode of ['account', 'source']) {
     const requests = []
     const h = await createHarness({

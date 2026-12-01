@@ -177,7 +177,7 @@ const downloadHarness = ({ count = 0, active = [], nativeState = async() => null
     '@/core/list': { addListMusics: async(id, items) => { localWrites.push(copy(items)) }, removeListMusics: async() => {} },
     '@/core/music': { getPicPath: async() => null, getLyricInfo: async() => null, getMusicUrl: async info => { urlRequests.push(info); return url(info) } },
     '@/config/constant': constants,
-    '@/store/setting/state': { default: { setting: { 'download.fileName': '歌名 - 歌手', 'download.quality': '320k', ...setting } } },
+    '@/store/setting/state': { default: { setting: { 'download.fileName': '歌名 - 歌手', ...setting } } },
     '@/utils': { filterFileName: name => name },
     '@/utils/lrcTools': {},
     '@/utils/data': data,
@@ -231,7 +231,7 @@ test('download filenames and source requests keep FLAC even when the primary sou
 })
 
 test('the playback standard-quality account preference preserves catalog-confirmed FLAC downloads', async() => {
-  const h = downloadHarness({ setting: { 'download.urlSource': 'account', 'player.noVipStandardQuality': true } })
+  const h = downloadHarness({ setting: { 'download.urlSource': 'account' } })
   const song = activeTask('standard-song').musicInfo
   song.meta._qualitys = { flac: { size: '20M' }, '128k': { size: '3M' } }
   await h.api.addTasks([song], 'flac')

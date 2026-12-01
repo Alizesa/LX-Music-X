@@ -144,7 +144,7 @@ test('deleting a cancelled rejection and adding a new object with the same ID ca
   await flush()
   assert.equal(unlinks, 1, 'removal shares the already running rejection cleanup')
   gate.resolve(); await removal
-  await h.api.addTasks([song('bad')]); await flush()
+  await h.api.addTasks([song('bad')], '128k'); await flush()
   assert.equal(h.enqueued.length, 1)
   assert.equal(h.api.getDownloadTaskItem(id).status, 'waiting')
   h.files.add(`/private/downloads/${id}.part`)

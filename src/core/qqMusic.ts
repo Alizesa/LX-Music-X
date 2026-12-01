@@ -20,6 +20,7 @@ import { toNewMusicInfo, decodeName } from '@/utils'
 import musicSdk from '@/utils/musicSdk'
 import { cancelPlaylistReads, clearPlaylistSongsCache, readPlaylistSongs } from './qqMusicPlaylistSongsCache'
 import CookieManager from '@react-native-cookies/cookies'
+import { parseQQMusicMembership, readQQMusicMembership, resetQQMusicMembership } from '@/utils/qqMusicMembership'
 import {
   QQ_APP_USER_AGENT,
   QQ_USER_AGENT,
@@ -210,6 +211,7 @@ const queueSessionWrite = async<T>(write: () => Promise<T>): Promise<T> => {
 const changeQQMusicSession = async<T>(change: () => Promise<T>): Promise<T> => {
   // 在排队前失效，不能等清理完成或 Cookie 删除后才阻止旧请求。
   sessionGeneration++
+  resetQQMusicMembership()
   pendingSessionChanges++
   refreshPromise = null
   refreshRetryAt = 0
@@ -590,6 +592,28 @@ export const getQQMusicSession = async(): Promise<QQMusicSession> => {
     // 协议相对地址，不改的话得重新登录才会好
     user: user ? { ...user, avatar: normalizeAvatarUrl(user.avatar) || user.avatar } : null,
   }
+}
+
+// 普通的会员查询失败不代表登录失效，不清 Cookie；取票仍有自己的续期/过期处理。
+export const getQQMusicPlaybackMembership = async(signal: AbortSignal): Promise<boolean | null> => {
+  throwIfAborted(signal)
+  if (pendingSessionChanges) return null
+  return withAbort(readQQMusicMembership(async sharedSignal => {
+    const session = await getQQMusicSession()
+    throwIfAborted(sharedSignal)
+    const cookies = parseQQMusicCookie(session.cookie)
+    const account = readUin(cookies)
+    if (!account || !readMusicKey(cookies) || !isQQMusicSessionCurrent(session)) return { account: '', membership: null, reason: 'no_session' }
+    try {
+      const body = await request(QQ_MUSICU_URL, session.cookie, {
+        method: 'post',
+        timeout: 4000,
+        body: { comm: buildAuthComm(cookies), membership: { module: 'VipLogin.VipLoginInter', method: 'vip_login_base', param: {} } },
+      }, false, sharedSignal)
+      const membership = parseQQMusicMembership(body)
+      return { account, membership, reason: membership ? undefined : 'invalid_response' }
+    } catch { return { account, membership: null, reason: 'request_failed' } }
+  }), signal)
 }
 
 /** 更新当前会话的歌单缓存；读改写和退出清理串行，过期结果也不广播给界面。 */

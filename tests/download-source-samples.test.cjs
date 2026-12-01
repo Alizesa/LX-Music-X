@@ -46,7 +46,8 @@ for (const hasHighQuality of [true, false]) {
       url: async args => (await priority.getMusicUrlByPriority({ ...args, allowQualityFallback: false })).url,
     })
     const music = { ...song(`tx_${songMid}`), meta: { songId: songMid, _qualitys: {} } }
-    const [id] = await h.api.addTasks([music], '320k')
+    const prepared = await h.catalogApi.prepareDownloadMusicInfo(music)
+    const [id] = await h.api.addTasks([prepared], '320k')
     await flush()
     assert.deepEqual(calls.map(([source, quality]) => [source, quality]), hasHighQuality
       ? [['hei', '320k'], ['molan', '320k']]

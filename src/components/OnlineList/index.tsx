@@ -5,8 +5,7 @@ import List, { type ListProps, type ListType, type Status, type RowInfoType } fr
 import ListMenu, { type ListMenuType, type Position } from './ListMenu'
 import MultipleModeBar, { type MultipleModeBarType, type SelectMode } from './MultipleModeBar'
 import { clearMusicUrl, handleAddToPlayQueue, handleDislikeMusic, handlePlay, handlePlayLater, handleShare } from './listAction'
-import { createStyle, toast } from '@/utils/tools'
-import { addTasks } from '@/core/download'
+import { createStyle } from '@/utils/tools'
 import { useScreenVisible } from '@/utils/hooks/useScreenVisible'
 
 export interface OnlineListProps {
@@ -105,13 +104,7 @@ export default forwardRef<OnlineListType, OnlineListProps>(({
         onPlay={info => { handlePlay(info.musicInfo) }}
         onPlayLater={info => { hancelExitSelect(); handlePlayLater(info.musicInfo, info.selectedList, hancelExitSelect) }}
         onAddToPlayQueue={info => { hancelExitSelect(); handleAddToPlayQueue(info.musicInfo, info.selectedList, hancelExitSelect) }}
-        onDownload={info => {
-          const list = info.selectedList.length ? info.selectedList : [info.musicInfo]
-          void addTasks(list).catch((error: unknown) => {
-            toast(error instanceof Error ? error.message : String(error), 'long')
-          })
-          hancelExitSelect()
-        }}
+        onDownloadConfirm={hancelExitSelect}
         onCopyName={info => { handleShare(info.musicInfo) }}
         onRemoveCache={info => { void clearMusicUrl(info.musicInfo) }}
         onDislikeMusic={info => { void handleDislikeMusic(info.musicInfo) }}

@@ -1,0 +1,96 @@
+import { playbackLogState } from '@/utils/playbackLog'
+
+// QQ 音乐会员不是单曲的播放授权。只在明确非会员时收窄账号取链的音质上限。
+const TTL = 5 * 60_000
+const RETRY = 30_000
+interface Membership { vip: boolean, until: number }
+type UnknownReason = 'no_session' | 'request_failed' | 'invalid_response'
+interface Reading { account: string, membership: Membership | null, reason?: UnknownReason }
+
+// 诊断只输出三态及来源，不把账号、票据或接口原文传给日志系统。
+const logMembership = (vip: boolean | null, source: 'lookup' | 'cache', reason?: UnknownReason) => {
+  const status = vip == null ? 'unknown' : vip ? 'vip' : 'non_vip'
+  playbackLogState('qq.membership', `${status}:${source}:${reason ?? ''}`, () => ({ status, source, reason }))
+}
+
+const record = (value: unknown): Record<string, unknown> | undefined =>
+  value != null && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : undefined
+const zero = (value: unknown) => value === 0 || value === '0'
+
+// 纯日期在北京时间当天结束时到期，不能用手机本地时区解析。
+const expiryTime = (value: unknown) => {
+  if (typeof value !== 'string' && typeof value !== 'number') return NaN
+  const raw = String(value).trim()
+  if (/^\d{10}$/.test(raw)) return Number(raw) * 1000
+  if (/^\d{13}$/.test(raw)) return Number(raw)
+  const parts = /^(\d{4})-(\d{2})-(\d{2})(?: (\d{2}):(\d{2}):(\d{2}))?$/.exec(raw) ??
+    /^(\d{4})(\d{2})(\d{2})(?:(\d{2})(\d{2})(\d{2}))?$/.exec(raw)
+  if (!parts) return NaN
+  const [, y, m, d, h, min, sec] = parts
+  const utc = new Date(Date.UTC(+y, +m - 1, +d, +(h ?? 0), +(min ?? 0), +(sec ?? 0)))
+  if (utc.getUTCFullYear() !== +y || utc.getUTCMonth() !== +m - 1 || utc.getUTCDate() !== +d ||
+    +(h ?? 0) > 23 || +(min ?? 0) > 59 || +(sec ?? 0) > 59) return NaN
+  return utc.getTime() - 8 * 3_600_000 + (h == null ? 86_400_000 : 0)
+}
+
+export const parseQQMusicMembership = (body: unknown, now = Date.now()): Membership | null => {
+  const root = record(body)
+  const block = record(root?.membership)
+  const data = record(block?.data)
+  const identity = record(data?.identity)
+  if (!zero(root?.code) || !zero(block?.code) || !identity || !data) return null
+  let known = false; let ambiguous = false; let activeUntil = 0
+  for (const [flag, end] of [
+    [identity.vip, identity.overdate], [identity.HugeVip, identity.HugeVipEnd], [data.svip, data.send],
+    [identity.eight, identity.eightEnd], [identity.twelve, identity.twelveEnd], [identity.CPLoverFlag, identity.CPLoverEnd],
+  ]) {
+    if (flag == null) continue
+    if (zero(flag)) { known = true; continue }
+    if (flag !== 1 && flag !== '1') { ambiguous = true; continue }
+    const until = end == null || (typeof end === 'string' && !end.trim()) ? now + TTL : expiryTime(end)
+    if (!Number.isFinite(until)) { ambiguous = true; continue }
+    known = true
+    activeUntil = Math.max(activeUntil, until)
+  }
+  if (activeUntil > now) return { vip: true, until: Math.min(now + TTL, activeUntil) }
+  return known && !ambiguous ? { vip: false, until: now + TTL } : null
+}
+
+let revision = 0
+let playbackRevision = 0
+let cached: { account: string, vip: boolean | null, until: number, reason?: UnknownReason } | null = null
+let pending: { controller: AbortController, promise: Promise<boolean | null> } | null = null
+
+// 已过期的旧预加载不能交接；首次探测或同一轮刷新完成，也不能反过来使正在探测的预加载失效。
+export const getQQMusicPlaybackRevision = () => playbackRevision + (cached && cached.until <= Date.now() ? 1 : 0)
+
+export const resetQQMusicMembership = () => {
+  playbackRevision = getQQMusicPlaybackRevision() + 1
+  revision++
+  cached = null
+  pending?.controller.abort()
+  pending = null
+}
+
+/** 音质映射及预加载不能跨账号、跨会员状态复用。这里不保存票据。 */
+export const getQQMusicMembershipContext = () => `${revision}:${cached?.account ?? ''}:${
+  cached && cached.until > Date.now() ? String(cached.vip) : 'unchecked'}`
+
+export const readQQMusicMembership = async(load: (signal: AbortSignal) => Promise<Reading>): Promise<boolean | null> => {
+  if (cached && cached.until > Date.now()) {
+    logMembership(cached.vip, 'cache', cached.reason)
+    return cached.vip
+  }
+  if (pending) return pending.promise
+  const controller = new AbortController()
+  const current = revision
+  const promise = load(controller.signal).catch((): Reading => ({ account: '', membership: null, reason: 'request_failed' })).then(({ account, membership, reason }) => {
+    if (revision !== current) return null
+    if (cached) playbackRevision++
+    cached = { account, vip: membership?.vip ?? null, until: membership?.until ?? Date.now() + RETRY, reason }
+    logMembership(cached.vip, 'lookup', reason)
+    return cached.vip
+  }).finally(() => { if (pending?.controller === controller) pending = null })
+  pending = { controller, promise }
+  return promise
+}

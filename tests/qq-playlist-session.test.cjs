@@ -34,6 +34,7 @@ const load = (file, mocks = {}, appGlobal = {}) => {
       if (name === '@/utils/abort' && !Object.hasOwn(mocks, name)) return require('./helpers/load.cjs').load('src/utils/abort.ts')
       if (name === '@/utils/abortable' && !Object.hasOwn(mocks, name)) return require('./helpers/load.cjs').load('src/utils/abortable.ts', { './message': require('./helpers/load.cjs').load('src/utils/message.ts') })
       if (name === '@/utils/musicSdk/requestScope' && !Object.hasOwn(mocks, name)) return require('./helpers/load.cjs').load('src/utils/musicSdk/requestScope.ts')
+      if (name === '@/utils/qqMusicMembership' && !Object.hasOwn(mocks, name)) return require('./helpers/load.cjs').load('src/utils/qqMusicMembership.ts')
       assert.ok(Object.hasOwn(mocks, name), `Unexpected import: ${name}`)
       return mocks[name]
     },
@@ -57,6 +58,7 @@ const harness = ({
   beforeSave = async() => {},
   beforeCleanup = async() => {},
   beforeProfile = async() => {},
+  membership,
   beforeWrite = async() => {},
   writeResult = () => ({ code: 0, req_0: { code: 0, data: { result: 0, retCode: 0 } } }),
 } = {}) => {
@@ -121,6 +123,7 @@ const harness = ({
             await beforeProfile(uin)
             return { statusCode: 200, body: { code: 0, data: { creator: { uin, nick: `Account ${uin}`, headpic: 'https://example.test/avatar.png' } } } }
           }
+          if (options.body.membership) return { statusCode: 200, body: await membership(options, url) }
           writes.push({ cookie: options.headers.Cookie, ...copy(options.body.req_0) })
           await beforeWrite(options.body.req_0)
           return { statusCode: 200, body: writeResult() }
@@ -521,3 +524,34 @@ for (const operation of ['rename', 'delete']) {
     assert.equal(h.cached().find(item => item.id === owned.id)?.name, operation === 'rename' ? 'Renamed' : undefined)
   })
 }
+
+test('membership lookup uses the logged-in QQ account and coalesces callers without making cancellation global', async() => {
+  const request = gate(); const options = []
+  const h = harness({
+    membership: async(o, url) => {
+      options.push(o); assert.equal(url, 'https://u.y.qq.com/cgi-bin/musicu.fcg'); await request.wait()
+      return { code: 0, membership: { code: 0, data: { identity: { vip: 1 } } } }
+    },
+  })
+  const a = new AbortController(); const b = new AbortController()
+  const first = h.account.getQQMusicPlaybackMembership(a.signal)
+  const second = h.account.getQQMusicPlaybackMembership(b.signal)
+  await request.entered; a.abort(); await assert.rejects(first)
+  request.release(); assert.equal(await second, true)
+  assert.equal(await h.account.getQQMusicPlaybackMembership(b.signal), true)
+  assert.equal(options.length, 1); const o = options[0]
+  assert.equal(o.body.membership.module, 'VipLogin.VipLoginInter'); assert.equal(o.body.membership.method, 'vip_login_base')
+  assert.equal(Object.keys(o.body.membership.param).length, 0)
+  assert.equal(o.body.comm.uin, '111'); assert.equal(o.body.comm.authst, 'Q_KEY_A'); assert.equal(o.headers.Cookie, cookieA)
+  assert.ok(o.timeout > 0 && o.timeout <= 5000)
+})
+
+test('membership errors do not log out the account, and a logged-out session does not contact the membership API', async() => {
+  let requests = 0; const signal = new AbortController().signal
+  const h = harness({ membership: async() => { requests++; return { code: 1000 } } })
+  assert.equal(await h.account.getQQMusicPlaybackMembership(signal), null)
+  assert.equal((await h.account.getQQMusicSession()).user.uin, '111')
+  await h.account.clearQQMusicSession()
+  assert.equal(await h.account.getQQMusicPlaybackMembership(signal), null)
+  assert.equal(requests, 1)
+})

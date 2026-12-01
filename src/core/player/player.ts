@@ -1,3 +1,4 @@
+import { getQQMusicPlaybackRevision } from '@/utils/qqMusicMembership'
 import { isInitialized, initial as playerInitial, isEmpty, setPause, setPlay, setResource, setStop, initTrackInfo } from '@/plugins/player'
 import {
   setStatusText,
@@ -138,7 +139,7 @@ let lastMusicUrl: { musicId: string, url: string } | null = null
 const failedPlaybackUrls = new Set<string>()
 const sourceConfig = () => JSON.stringify([
   settingState.setting['common.apiSource'], settingState.setting['common.apiSourceOrder'],
-  settingState.setting['player.playQuality'], settingState.setting['player.urlSource'], settingState.setting['player.noVipStandardQuality'],
+  settingState.setting['player.playQuality'], settingState.setting['player.urlSource'], getQQMusicPlaybackRevision(),
 ])
 interface PlaybackUrlRequest {
   playback: typeof playerState.playMusicInfo

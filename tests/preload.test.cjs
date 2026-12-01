@@ -27,6 +27,8 @@ const load = (file, mocks = {}, globals = {}) => {
       if (name === '@/utils/musicSdk/requestScope' && !Object.hasOwn(mocks, name)) return shared('src/utils/musicSdk/requestScope.ts', { '@/utils/abort': context.require('@/utils/abort') })
       if (name === '@/utils/playbackLog' && !Object.hasOwn(mocks, name)) return require('./helpers/playback-log.cjs')
       if (name === '@/core/musicUrlValidation' && !Object.hasOwn(mocks, name)) return shared('src/core/musicUrlValidation.ts', { '@/utils/nativeModules/remoteAudio': {} })
+      if (name === '@/utils/qqMusicMembership' && !Object.hasOwn(mocks, name)) return require('./helpers/load.cjs').load('src/utils/qqMusicMembership.ts')
+      if (name === '@/core/qqMusic' && file.startsWith('src/core/music/') && !Object.hasOwn(mocks, name)) return { getQQMusicPlaybackMembership: async() => null }
       assert.ok(Object.hasOwn(mocks, name), `Unexpected import ${name} in ${file}`)
       return mocks[name]
     },

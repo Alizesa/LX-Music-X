@@ -18,7 +18,7 @@ test('public QQ details restore 320k for a sparse playlist entry without consult
   const calls = []
   const api = catalog(async mid => { calls.push(mid); return detail() })
   const original = music()
-  const [prepared] = await api.prepareDownloadMusicInfos([original])
+  const prepared = await api.prepareDownloadMusicInfo(original)
   assert.deepEqual(calls, [songMid])
   assert.equal(getDownloadQuality(prepared, '320k'), '320k')
   assert.equal(prepared.meta.strMediaMid, '000bYrRA2I7GQ7')
@@ -34,7 +34,7 @@ test('public details repair legacy entries that have a quality array but no qual
   original.meta.strMediaMid = response.strMediaMid
   original.interval = response.interval
   delete original.meta._qualitys
-  const [prepared] = await catalog(async() => response).prepareDownloadMusicInfos([original])
+  const prepared = await catalog(async() => response).prepareDownloadMusicInfo(original)
   assert.equal(prepared.meta._qualitys['320k'].size, '10.68 MiB')
 })
 
@@ -42,17 +42,18 @@ test('a stale Hi-Res entry is capped at the public catalog before any audio sour
   const calls = []
   const h = await createHarness({
     probeMusicInfo: async mid => { calls.push(['catalog', mid]); return detail(mid, ['128k', '320k']) },
-    downloadSettings: { 'player.noVipStandardQuality': true, 'download.urlSource': 'source' },
+    downloadSettings: { 'download.urlSource': 'source' },
     url: async args => { calls.push(['source', args.quality]); return 'https://fixture/audio' },
   })
   const original = music()
   original.meta._qualitys = { '128k': { size: '' }, flac24bit: { size: '' } }
-  const [id] = await h.api.addTasks([original], 'flac24bit')
+  const prepared = await h.catalogApi.prepareDownloadMusicInfo(original)
+  const [id] = await h.api.addTasks([prepared], 'flac24bit')
   await flush()
   assert.deepEqual(calls, [['catalog', songMid], ['source', '320k']])
   assert.equal(h.api.getDownloadTaskItem(id).quality, '320k')
   assert.equal((await h.data.getDownloadActiveTasks())[0].requestedQuality, '320k')
-  assert.equal((await h.api.addTasks([original], '320k')).length, 0)
+  assert.equal((await h.api.addTasks([prepared], '320k')).length, 0)
   assert.equal(calls.filter(([kind]) => kind === 'catalog').length, 1)
 })
 
@@ -66,7 +67,8 @@ test('source failures keep the 320k confirmed by the public catalog and never re
       return 'https://fixture/audio'
     },
   })
-  const [id] = await h.api.addTasks([music()], '320k')
+  const prepared = await h.catalogApi.prepareDownloadMusicInfo(music())
+  const [id] = await h.api.addTasks([prepared], '320k')
   await flush()
   assert.deepEqual(calls, ['320k'])
   assert.equal(h.api.getDownloadTaskItem(id).quality, '320k')
@@ -78,14 +80,14 @@ test('source failures keep the 320k confirmed by the public catalog and never re
 test('concurrent downloads share one public catalog read and short cache without sharing mutable song metadata', async() => {
   const gate = deferred(); let calls = 0
   const api = catalog(async() => { calls++; return gate.promise })
-  const first = api.prepareDownloadMusicInfos([music()])
-  const second = api.prepareDownloadMusicInfos([music()])
+  const first = api.prepareDownloadMusicInfo(music())
+  const second = api.prepareDownloadMusicInfo(music())
   assert.equal(calls, 1)
   gate.resolve(detail())
   const [a, b] = await Promise.all([first, second])
-  a[0].meta.qualitys[0].size = 'changed'
-  assert.notEqual(b[0].meta.qualitys[0].size, 'changed')
-  const [cached] = await api.prepareDownloadMusicInfos([music()])
+  a.meta.qualitys[0].size = 'changed'
+  assert.notEqual(b.meta.qualitys[0].size, 'changed')
+  const cached = await api.prepareDownloadMusicInfo(music())
   assert.equal(calls, 1)
   assert.notEqual(cached.meta.qualitys[0].size, 'changed')
 })
@@ -95,10 +97,10 @@ test('public catalog failures keep known song qualities and avoid repeated reque
   const api = catalog(async() => { calls++; throw new Error('catalog offline') })
   const original = music()
   original.meta._qualitys['320k'] = { size: '10.68 MiB' }
-  const [prepared] = await api.prepareDownloadMusicInfos([original])
+  const prepared = await api.prepareDownloadMusicInfo(original)
   assert.equal(prepared, original)
   assert.equal(getDownloadQuality(prepared, '320k'), '320k')
-  await api.prepareDownloadMusicInfos([original])
+  await api.prepareDownloadMusicInfo(original)
   assert.equal(calls, 1)
 })
 
@@ -106,16 +108,16 @@ test('details for a different QQ song and empty file metadata cannot change the 
   for (const response of [detail('another-song'), detail(songMid, [])]) {
     const api = catalog(async() => response)
     const original = music()
-    const [prepared] = await api.prepareDownloadMusicInfos([original])
+    const prepared = await api.prepareDownloadMusicInfo(original)
     assert.equal(prepared, original)
   }
 })
 
-test('batch public catalog reads preserve order and limit parallel requests to four', async() => {
+test('concurrent single-song lookups limit public requests to four', async() => {
   const reads = []
   const api = catalog(mid => { const gate = deferred(); reads.push({ mid, gate }); return gate.promise })
   const songs = Array.from({ length: 9 }, (_, index) => music(String(index).padStart(14, '0')))
-  const preparing = api.prepareDownloadMusicInfos(songs)
+  const preparing = Promise.all(songs.map(item => api.prepareDownloadMusicInfo(item)))
   assert.equal(reads.length, 4)
   for (let offset = 0; offset < songs.length; offset += 4) {
     for (const { mid, gate } of reads.slice(offset, offset + 4)) gate.resolve(detail(mid))
@@ -128,7 +130,7 @@ test('batch public catalog reads preserve order and limit parallel requests to f
 test('other platforms and invalid legacy QQ IDs do not trigger a public request', async() => {
   const api = catalog(async() => assert.fail('unexpected catalog request'))
   const values = [{ ...music(), source: 'kw' }, song('legacy')]
-  const result = await api.prepareDownloadMusicInfos(values)
+  const result = await Promise.all(values.map(item => api.prepareDownloadMusicInfo(item)))
   assert.equal(result[0], values[0])
   assert.equal(result[1], values[1])
 })
@@ -164,17 +166,26 @@ test('pausing a restored task during catalog lookup prevents any late source req
   assert.equal(h.enqueued.length, 0)
 })
 
-test('separate download batches share the same four public-request slots', async() => {
-  const reads = []
-  const api = catalog(mid => { const gate = deferred(); reads.push({ mid, gate }); return gate.promise })
-  const songs = Array.from({ length: 8 }, (_, index) => music(String(index).padStart(14, '0')))
-  const batches = Promise.all([api.prepareDownloadMusicInfos(songs.slice(0, 4)), api.prepareDownloadMusicInfos(songs.slice(4))])
-  assert.equal(reads.length, 4)
-  for (const { mid, gate } of reads.slice(0, 4)) gate.resolve(detail(mid))
+test('a batch skips catalog IO through enqueue, source failures and restored retries while capping each known track', async() => {
+  const catalogReads = []; const sources = []
+  const h = await createHarness({
+    probeMusicInfo: async mid => { catalogReads.push(mid); return detail(mid, ['128k']) },
+    url: async({ musicInfo, quality }) => { sources.push([musicInfo.id, quality]); throw Error('source offline') },
+  })
+  const [low, high, unknown] = ['00000000000001', '00000000000002', '00000000000003'].map(music)
+  low.meta._qualitys['128k'] = { size: '' }
+  high.meta._qualitys.flac = { size: '20 MiB' }
+  const ids = await h.api.addTasks([low, high, unknown, low], 'flac24bit')
   await flush()
-  assert.equal(reads.length, 8)
-  for (const { mid, gate } of reads.slice(4)) gate.resolve(detail(mid))
-  await batches
+  const expected = [[low.id, '128k'], [high.id, 'flac'], [unknown.id, 'flac24bit']]
+  assert.equal(ids.length, 3)
+  assert.deepEqual(sources, expected)
+  assert.deepEqual(catalogReads, [])
+  const restarted = h.restart()
+  await restarted.api.initDownloads(); await flush()
+  await restarted.api.resumeAllTasks(); await flush()
+  assert.deepEqual(sources, [...expected, ...expected])
+  assert.deepEqual(catalogReads, [])
 })
 
 test('removing restored tasks cancels active catalog IO and never dispatches abandoned slots', async() => {
@@ -199,15 +210,15 @@ test('shared catalog consumers cancel independently and a late abandoned result 
   const reads = []
   const api = catalog((mid, options) => { const gate = deferred(); reads.push({ gate, signal: options.signal }); return gate.promise })
   const a = new AbortController(); const b = new AbortController()
-  const first = api.prepareDownloadMusicInfos([music()], a.signal); const second = api.prepareDownloadMusicInfos([music()], b.signal)
+  const first = api.prepareDownloadMusicInfo(music(), a.signal); const second = api.prepareDownloadMusicInfo(music(), b.signal)
   const done = Promise.allSettled([first, second]); await flush(); a.abort(); await flush()
   assert.equal(reads.length, 1); assert.equal(reads[0].signal?.aborted, false)
   b.abort(); await flush(); assert.equal(reads[0].signal.aborted, true)
   assert.deepEqual((await done).map(r => r.status), ['rejected', 'rejected'])
-  const fresh = api.prepareDownloadMusicInfos([music()]); await flush(); assert.equal(reads.length, 2)
+  const fresh = api.prepareDownloadMusicInfo(music()); await flush(); assert.equal(reads.length, 2)
   reads[1].gate.resolve(detail(songMid, ['320k'])); await fresh
   reads[0].gate.resolve(detail(songMid, ['128k'])); await flush()
-  assert.ok((await api.prepareDownloadMusicInfos([music()]))[0].meta._qualitys['320k']); assert.equal(reads.length, 2)
+  assert.ok((await api.prepareDownloadMusicInfo(music())).meta._qualitys['320k']); assert.equal(reads.length, 2)
 })
 
 test('cancelled catalog waiters release song objects before a stalled transport settles', () => {
@@ -216,7 +227,7 @@ test('cancelled catalog waiters release song objects before a stalled transport 
     const api = load('src/core/downloadCatalog.ts', { '@/utils/musicSdk/tx/musicInfo': { default: async() => { calls++; return gate.promise } } })
     async function submit(i) {
       const mid = String(i).padStart(14, '0'), music = { id: 'tx_'+mid, source: 'tx', meta: { songId: mid } }; refs.push(new WeakRef(music))
-      const c = new AbortController(), p = api.prepareDownloadMusicInfos([music], c.signal).catch(() => {}); c.abort(); await p
+      const c = new AbortController(), p = api.prepareDownloadMusicInfo(music, c.signal).catch(() => {}); c.abort(); await p
     }
     ;(async()=>{ for(let i=0;i<100;i++) await submit(i); for(let i=0;i<5;i++){ await flush(); global.gc() }
       if(refs.some(r=>r.deref()) || calls!==4) throw Error('cancelled song retained or more than four requests dispatched'); gate.resolve(null)

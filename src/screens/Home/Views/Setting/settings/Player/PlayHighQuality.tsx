@@ -4,6 +4,7 @@ import { StyleSheet, View } from 'react-native'
 
 import SubTitle from '../../components/SubTitle'
 import CheckBox from '@/components/common/CheckBox'
+import Text from '@/components/common/Text'
 import { useSettingValue } from '@/store/setting/hook'
 import { updateSetting } from '@/core/common'
 import { useI18n } from '@/lang'
@@ -37,6 +38,7 @@ export default memo(() => {
           playQualityList.map((q) => <Item name={q} id={q} key={q} />)
         }
       </View>
+      <Text size={12}>{t('setting_play_auto_vip_tip')}</Text>
     </SubTitle>
   )
 })

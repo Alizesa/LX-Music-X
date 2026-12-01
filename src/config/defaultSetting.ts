@@ -21,9 +21,6 @@ const defaultSetting: LX.AppSetting = {
   'player.playQuality': '128k',
   // 播放取链的先后：'account' 账号优先（拿不到再走音源），'source' 音源优先（拿不到回落账号）
   'player.urlSource': 'account',
-  // 默认开：本机账号没开会员，只有标准音质可听。
-  // 开了会员的话把它关掉，音质就按 player.playQuality 逐档往上取
-  'player.noVipStandardQuality': true,
   'player.isSavePlayTime': false,
   'player.isSavePlayHistory': true,
   'player.playHistoryMaxCount': 300,
@@ -87,8 +84,6 @@ const defaultSetting: LX.AppSetting = {
   'list.addMusicLocationType': 'top',
 
   'download.fileName': '歌名 - 歌手',
-  // 独立于 player.playQuality：后者默认 128k，而下载是留档行为
-  'download.quality': '320k',
   // 下载从哪条链取地址：'source' = 音源（默认，留档用音源那份），'account' = QQ 账号直取。
   // 播放不受它影响，始终账号优先
   'download.urlSource': 'source',

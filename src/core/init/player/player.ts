@@ -45,7 +45,7 @@ export default async(setting: LX.AppSetting) => {
   }
 
   const handleConfigUpdated: typeof global.state_event.configUpdated = (keys, settings) => {
-    if (keys.some(key => ['common.apiSource', 'common.apiSourceOrder', 'player.playQuality', 'player.urlSource', 'player.noVipStandardQuality'].includes(key))) {
+    if (keys.some(key => ['common.apiSource', 'common.apiSourceOrder', 'player.playQuality', 'player.urlSource'].includes(key))) {
       handleMusicSourceChange()
     }
     if (keys.includes('player.togglePlayMethod')) {
@@ -63,6 +63,7 @@ export default async(setting: LX.AppSetting) => {
   global.app_event.on('stop', setStopStatus)
   global.app_event.on('playerEnded', handleEnded)
   global.app_event.on('picUpdated', updatePic)
+  global.app_event.on('qqMusicAccountUpdated', handleMusicSourceChange)
   global.state_event.on('configUpdated', handleConfigUpdated)
   global.state_event.on('apiSourceUpdated', handleMusicSourceChange)
 }

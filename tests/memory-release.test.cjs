@@ -585,6 +585,7 @@ test('closing a song menu releases a full selection and ignores a late playlist 
     '@/components/common/Icon': {},
     '@/components/common/AddToPlaylistIcon': {},
     '@/components/common/LikedHeart': {},
+    '@/components/DownloadQualityPicker': { default: 'DownloadQualityPicker' },
     '@/components/common/MenuRow': { default: 'MenuRow' },
     '@/store/theme/hook': theme,
     '@/core/dislikeList': { hasDislike: () => false },

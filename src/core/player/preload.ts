@@ -1,3 +1,4 @@
+import { getQQMusicPlaybackRevision } from '@/utils/qqMusicMembership'
 import { getMusicUrl } from '@/core/music'
 import { markMusicUrlFailed, isMusicUrlFailed } from '@/core/music/sourcePriority'
 import settingState from '@/store/setting/state'
@@ -61,7 +62,7 @@ const keyOf = (music: Music) => {
   const setting = settingState.setting
   const original = 'progress' in music ? music.metadata.musicInfo : music
   const alternate = original.meta.toggleMusicInfo
-  return JSON.stringify([music.id, original.interval, alternate?.id, alternate?.interval, setting['player.playQuality'], setting['player.urlSource'], setting['player.noVipStandardQuality'],
+  return JSON.stringify([music.id, original.interval, alternate?.id, alternate?.interval, setting['player.playQuality'], setting['player.urlSource'], getQQMusicPlaybackRevision(),
     setting['common.apiSourceOrder'], setting['common.apiSource']])
 }
 const assertActive = (task: PreloadTask) => { if (task.cancelled) throw new Error(requestMsg.cancelRequest) }

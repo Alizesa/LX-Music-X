@@ -131,12 +131,6 @@ declare global {
       'player.playQuality': LX.Quality
 
       /**
-       * 账号没有会员（没开绿钻）时只用标准音质。
-       * 开启后 QQ 账号取链不再逐档试无损/320k —— 那些档次非会员拿不到，试一次就是白跑一次请求
-       */
-      'player.noVipStandardQuality': boolean
-
-      /**
        * 播放取链的先后。
        * 'account' 账号优先（默认）：QQ 的歌先账号直取，拿不到再走音源。
        * 'source' 音源优先：先按配置的自定义源取，拿不到才回落账号。
@@ -393,12 +387,6 @@ declare global {
        * 文件命名方式
        */
       'download.fileName': '歌名 - 歌手' | '歌手 - 歌名' | '歌名'
-
-      /**
-       * 下载音质。与播放音质分开：播放是当下的取舍，下载是留档，
-       * 仅当超过 QQ 曲库最高音质时降到该上限；取链失败不继续降档。
-       */
-      'download.quality': LX.Quality
 
       /**
        * 下载从哪条链路取地址。

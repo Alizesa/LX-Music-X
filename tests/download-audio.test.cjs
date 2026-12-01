@@ -99,7 +99,7 @@ test('download diagnostics compare the original song with file tags instead of d
 test('M4A downloads persist actual media, transfer headers and LOCAL extension', async() => {
   const local = []
   const h = await createHarness({ url: resolve(aac), catalog: { beforeLocal: items => { local.push(...items) } } })
-  const [id] = await h.api.addTasks([song('aac')])
+  const [id] = await h.api.addTasks([song('aac')], '128k')
   await flush()
   const queued = h.enqueued[0]
   assert.equal(queued.fileName, 'aac.m4a')
@@ -116,7 +116,7 @@ test('M4A downloads persist actual media, transfer headers and LOCAL extension',
 
 test('download completion checks the probed representation length exactly', async() => {
   const h = await createHarness({ url: resolve(aac) })
-  const [id] = await h.api.addTasks([song('truncated')])
+  const [id] = await h.api.addTasks([song('truncated')], '128k')
   await flush()
   const path = 'content://fixture/truncated.m4a'
   h.files.add(path)
@@ -146,7 +146,7 @@ for (const deleteFile of [false, true]) {
   test(`M4A download-page deletion permits a clean re-add, delete file: ${deleteFile}`, async() => {
     const h = await createHarness({ url: resolve(aac) })
     const music = song('repeat')
-    const [id] = await h.api.addTasks([music])
+    const [id] = await h.api.addTasks([music], '128k')
     await flush()
     const path = 'content://fixture/repeat.m4a'
     h.files.add(path)
@@ -156,7 +156,7 @@ for (const deleteFile of [false, true]) {
     assert.equal(h.api.isDownloadCompleted(id), false)
     assert.equal(h.files.has(path), !deleteFile)
     h.files.add(`/private/downloads/${id}.part`)
-    assert.deepEqual(Array.from(await h.api.addTasks([music])), [id])
+    assert.deepEqual(Array.from(await h.api.addTasks([music], '128k')), [id])
     await flush()
     assert.equal(h.enqueued.length, 2)
     assert.equal(h.enqueued[1].fileName, 'repeat.m4a')

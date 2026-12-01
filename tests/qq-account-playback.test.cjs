@@ -19,6 +19,8 @@ const load = (file, mocks = {}) => {
       if (name === '@/utils/abort') return abort
       if ((name === './musicUrlValidation' || name === '@/core/musicUrlValidation') && !Object.hasOwn(mocks, name)) return require('./helpers/load.cjs').load('src/core/musicUrlValidation.ts', { '@/utils/nativeModules/remoteAudio': mocks['@/utils/nativeModules/remoteAudio'] ?? {} })
       if (name === 'react-native-background-timer' && !Object.hasOwn(mocks, name)) return { default: { setTimeout, clearTimeout } }
+      if (name === '@/utils/qqMusicMembership' && !Object.hasOwn(mocks, name)) return require('./helpers/load.cjs').load('src/utils/qqMusicMembership.ts')
+      if (name === '@/core/qqMusic' && file.startsWith('src/core/music/') && !Object.hasOwn(mocks, name)) return { getQQMusicPlaybackMembership: async() => null }
       assert.ok(Object.hasOwn(mocks, name), `Unexpected import: ${name}`)
       return mocks[name]
     },
@@ -547,7 +549,7 @@ const onlineHarness = (h, apiReady = Promise.resolve(true), data = {}, failedUrl
     '@/utils/data': data,
     '@/utils': { toOldMusicInfo: music => music },
     '@/utils/tools': {},
-    '@/store/setting/state': { default: { setting: { 'player.noVipStandardQuality': true, 'player.urlSource': 'account' } } },
+    '@/store/setting/state': { default: { setting: { 'player.urlSource': 'account' } } },
     '@/utils/message': message,
     '@/utils/musicSdk/api-source': {},
     '@/core/qqMusicUrl': { ...h.playback, getQQMusicUrlByAccount: h.resolve },

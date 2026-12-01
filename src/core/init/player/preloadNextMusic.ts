@@ -198,7 +198,7 @@ export default () => {
   }
   const configUpdated: typeof global.state_event.configUpdated = (keys) => {
     if (!keys.some(key => [
-      'player.preloadNext', 'player.cacheSize', 'player.playQuality', 'player.urlSource', 'player.noVipStandardQuality',
+      'player.preloadNext', 'player.cacheSize', 'player.playQuality', 'player.urlSource',
       'player.togglePlayMethod', 'common.apiSourceOrder', 'common.apiSource',
     ].includes(key))) return
     if (keys.includes('player.togglePlayMethod')) resetRandomNextMusicInfo()
@@ -220,6 +220,7 @@ export default () => {
     if (global.lx.isPlayedStop) cancelPreload()
   })
   global.app_event.on('playQueueUpdate', queueChanged)
+  global.app_event.on('qqMusicAccountUpdated', () => { cancelPreload(); invalidate() })
   global.state_event.on('playTempPlayListChanged', invalidate)
   global.state_event.on('configUpdated', configUpdated)
   global.state_event.on('playProgressChanged', () => { void check() })

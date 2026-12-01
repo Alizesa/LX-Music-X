@@ -11,6 +11,7 @@ import { isRequestCancelled, requestMsg } from '@/utils/message'
 import BackgroundTimer from 'react-native-background-timer'
 import { apis } from '@/utils/musicSdk/api-source'
 import { discardRedirectedAudioProbe } from '@/core/musicUrlValidation'
+import { getQQMusicPlaybackMembership } from '@/core/qqMusic'
 import { getQQMusicUrlByAccount } from '@/core/qqMusicUrl'
 import { QQ_LYRIC_CACHE_VERSION } from '@/config/constant'
 import { getEnabledMusicSourceIds, getMusicUrlByPriority, isMusicUrlFailed, markMusicUrlFailed, prepareMusicUrl, type MusicUrlRequestOptions, type OnlineMusicUrl, type ValidateMusicUrl } from './sourcePriority'
@@ -370,13 +371,8 @@ export const handleGetOnlineMusicUrl = async({ musicInfo, quality, onToggleSourc
   urlSourceOrder?: LX.Music.UrlSourceOrder
 }): Promise<OnlineMusicUrl> => {
   const targetQuality = quality ?? getPlayQuality(settingState.setting['player.playQuality'], musicInfo)
-  // 播放时，没开会员的账号只按标准音质取链（设置里那一项就是给这种情况用的），
-  // 不再逐档往下试无损/320k —— 每试一档就是一次 vkey 请求，非会员账号那些尝试注定落空。
-  // 开了会员（或没开这个设置）时按 targetQuality 走：上限就是用户选的那一档，不越过它往上试。
-  // 下载显式传入 quality，必须保留指定音质，拿不到时尝试后续音源。
-  const accountQuality = quality ?? (settingState.setting['player.noVipStandardQuality'] ? '128k' : targetQuality)
   const order = urlSourceOrder ?? (settingState.setting['player.urlSource'] === 'source' ? 'sourceFirst' : 'accountFirst')
-  playbackLog('url.strategy', () => ({ ...trace, musicId: musicInfo.id, order, targetQuality, accountQuality }))
+  playbackLog('url.strategy', () => ({ ...trace, musicId: musicInfo.id, order, targetQuality }))
   // 对外只注册一次取消句柄，账号结束到音源初始化之间也不能丢失取消状态。
   let cancelled = false
   let currentCancel: (() => void) | undefined
@@ -399,8 +395,16 @@ export const handleGetOnlineMusicUrl = async({ musicInfo, quality, onToggleSourc
   const byAccountUrl = async() => {
     if (musicInfo.source != 'tx') return null
     const startedAt = Date.now()
-    playbackLog('url.account_start', () => ({ ...trace, quality: accountQuality }))
     try {
+      // 只在账号链实际需要高档播放时查会员。下载显式选档，不受此限制。
+      let accountQuality = targetQuality
+      if (quality == null && targetQuality !== '128k') {
+        const controller = new AbortController()
+        registerCancel(() => { controller.abort() })
+        if (await getQQMusicPlaybackMembership(controller.signal) === false) accountQuality = '128k'
+        assertActive()
+      }
+      playbackLog('url.account_start', () => ({ ...trace, requestedQuality: targetQuality, quality: accountQuality }))
       const byAccount = await getQQMusicUrlByAccount(musicInfo, accountQuality, accountQuality, {
         isRefresh,
         onCancel: registerCancel,

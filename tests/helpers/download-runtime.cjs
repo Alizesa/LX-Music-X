@@ -48,7 +48,7 @@ const harness = ({ active = [], history = [], unlink = async() => {}, url = asyn
     '@/core/list': { removeListMusics: async() => {} },
     '@/core/music': { getMusicUrl: url },
     '@/config/constant': constants,
-    '@/store/setting/state': { default: { setting: { 'download.fileName': '歌名 - 歌手', 'download.quality': '128k' } } },
+    '@/store/setting/state': { default: { setting: { 'download.fileName': '歌名 - 歌手' } } },
     '@/utils': { filterFileName: name => name },
     '@/utils/lrcTools': {},
     '@/utils/data': data,

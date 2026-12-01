@@ -19,7 +19,7 @@ for (const failCleanup of [false, true]) {
         if (cleaning && !held) { held = true; await cleanup.promise }
       },
     })
-    const [id] = await h.api.addTasks([music])
+    const [id] = await h.api.addTasks([music], '128k')
     await flush()
     cleaning = true
     h.emitNative({ status: 'completed', nativeId: 'native-1', taskId: id, downloaded: 1, total: 1, filePath: 'content://old-file' })
@@ -36,7 +36,7 @@ for (const failCleanup of [false, true]) {
       assert.match(failure.message, /unlink failed/)
       await h.api.removeTasks([id])
     } else assert.equal(failure, null)
-    assert.deepEqual(Array.from(await h.api.addTasks([music])), [id])
+    assert.deepEqual(Array.from(await h.api.addTasks([music], '128k')), [id])
     await flush()
     assert.equal(h.api.getDownloadTaskItem(id).status, 'resolving')
     h.emitNative({ status: 'completed', nativeId: 'native-1', taskId: id, downloaded: 1, total: 1, filePath: 'content://old-file' })
@@ -54,7 +54,7 @@ test('bad-file validation still persists an error for its current task', async()
   const music = song('bad-file')
   music.meta._qualitys['128k'] = { size: '10M' }
   const h = harness()
-  const [id] = await h.api.addTasks([music])
+  const [id] = await h.api.addTasks([music], '128k')
   await flush()
   h.emitNative({ status: 'completed', nativeId: `work-${id}`, taskId: id, downloaded: 1, total: 1, filePath: 'content://bad-file' })
   await flush()

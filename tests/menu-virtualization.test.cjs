@@ -33,9 +33,9 @@ const harness = (file, selected = false) => {
     '@/utils/hooks/useScreenVisible': { useScreenVisible: host.visible },
     '@/store/player/state': { default: { playMusicInfo: { musicInfo: song } } },
     '@/store/setting/state': {},
-    '@/core/download': {},
+    '@/components/DownloadQualityPicker': { default: 'DownloadQualityPicker' },
   }).default
-  const render = () => host.render(frame, () => Component({}, ref))
+  const render = (props = {}) => host.render(frame, () => Component(props, ref))
   return { host, frame, ref, gate, render, visibility, song, selected }
 }
 
@@ -86,4 +86,38 @@ test('V8 releases 5000 selected songs after closing while the playlist source st
     })().catch(error => { console.error(error); process.exitCode = 1 })
   `], { cwd: process.cwd(), encoding: 'utf8', timeout: 20000 })
   assert.equal(result.status, 0, result.stderr || result.stdout)
+})
+
+test('list download opens the picker for the clicked track or the exact selection, and only confirming exits selection', () => {
+  const h = harness('src/components/OnlineList/ListMenu.tsx'); let confirmations = 0
+  const props = { onDownloadConfirm: () => { confirmations++ } }
+  h.render(props)
+  for (const selectedList of [[], [{ ...h.song, id: 'different' }], [h.song, { ...h.song, id: 'another' }]]) {
+    h.ref.current.show({ musicInfo: h.song, selectedList, index: 0, single: false })
+    elements(h.render(props), 'MenuRow').find(row => row.props.label === 'download').props.onPress()
+    const tree = h.render(props); const popup = elements(tree, 'Popup')[0]
+    const picker = elements(tree, 'DownloadQualityPicker')[0]
+    assert.equal(popup.props.title, 'download_quality')
+    assert.equal(picker.props.target, selectedList.length ? selectedList : h.song)
+    assert.equal(confirmations, 0)
+    if (selectedList.length === 2) picker.props.onConfirm()
+    else popup.props.onHide()
+    assert.equal(elements(h.render(props), 'DownloadQualityPicker').length, 0)
+  }
+  assert.equal(confirmations, 1); h.host.unmount(h.frame)
+})
+
+test('player download opens the same single-track picker and still excludes local files', () => {
+  const h = harness('src/screens/PlayDetail/components/MoreMenu/index.tsx')
+  h.render(); h.ref.current.show()
+  elements(h.render(), 'MenuRow').find(row => row.props.label === 'download').props.onPress()
+  const tree = h.render(); const picker = elements(tree, 'DownloadQualityPicker')[0]
+  assert.equal(elements(tree, 'Popup')[0].props.title, 'download_quality')
+  assert.equal(picker.props.target, h.song)
+  picker.props.onConfirm(); assert.equal(h.visibility.at(-1), false)
+  h.song.source = 'local'; h.ref.current.show()
+  const row = elements(h.render(), 'MenuRow').find(row => row.props.label === 'download')
+  assert.equal(row.props.disabled, true); row.props.onPress()
+  assert.equal(elements(h.render(), 'DownloadQualityPicker').length, 0)
+  h.host.unmount(h.frame)
 })

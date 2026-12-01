@@ -3,19 +3,23 @@ const assert = require('node:assert/strict')
 const { load, deferred, flush } = require('./helpers/load.cjs')
 
 const order = load('src/utils/apiSourceOrder.ts')
-const cacheContext = load('src/utils/musicUrlCache.ts', { './apiSourceOrder': order })
 const constants = load('src/config/constant.ts')
 const message = load('src/utils/message.ts')
 const song = { id: 'tx_song', source: 'tx', name: 'Song', singer: 'Singer', interval: '03:00', meta: { _qualitys: { '128k': {}, '320k': {}, flac: {} } } }
 
 const harness = ({ request = async(id, music, quality) => ({ url: `https://audio.test/${id}`, type: quality }), account = async() => null, cacheWriteGate } = {}) => {
   const values = new Map(); const requests = []; const accountRequests = []
+  const membership = { vip: null, checks: 0 }
+  const service = { getQQMusicPlaybackMembership: async() => { membership.checks++; return membership.vip } }
+  const cacheContext = load('src/utils/musicUrlCache.ts', {
+    './apiSourceOrder': order,
+    '@/utils/qqMusicMembership': { getQQMusicMembershipContext: () => String(membership.vip) },
+  })
   const setting = {
     'common.apiSource': 'user_api_A',
     'common.apiSourceOrder': '["user_api_A","user_api_B"]',
     'player.playQuality': '128k',
     'player.urlSource': 'source',
-    'player.noVipStandardQuality': false,
   }
   const appGlobal = { lx: { qualityList: { tx: ['128k'] } }, i18n: { t: key => key } }
   const storage = cacheWriteGate ? load('src/plugins/storage.ts', {
@@ -53,6 +57,7 @@ const harness = ({ request = async(id, music, quality) => ({ url: `https://audio
   }, { global: appGlobal })
   const pipeline = load('src/core/music/utils.ts', {
     '@/utils/musicUrlCache': cacheContext,
+    '@/core/qqMusic': service,
     '@/utils/musicSdk': {},
     '@/utils/data': data,
     '@/utils': {},
@@ -67,6 +72,7 @@ const harness = ({ request = async(id, music, quality) => ({ url: `https://audio
   }, { global: appGlobal })
   const online = load('src/core/music/online.ts', {
     '@/utils/musicUrlCache': cacheContext,
+    '@/core/qqMusic': service,
     '@/utils/data': data,
     '@/core/list': {},
     '@/store/setting/state': { default: { setting } },
@@ -82,6 +88,8 @@ const harness = ({ request = async(id, music, quality) => ({ url: `https://audio
     setting,
     requests,
     accountRequests,
+    membership,
+    cacheContext,
     data,
     pipeline,
     global: appGlobal,
@@ -156,20 +164,22 @@ for (const primary of [undefined, ['128k']]) {
   })
 }
 
-test('the explicit standard-quality account limit still applies', async() => {
+test('a confirmed non-member automatically uses standard account quality', async() => {
   const h = harness({ account: async(music, quality) => ({ url: `https://audio.test/account-${quality}`, quality }) })
-  Object.assign(h.setting, { 'player.playQuality': 'flac', 'player.urlSource': 'account', 'player.noVipStandardQuality': true })
+  h.membership.vip = false
+  Object.assign(h.setting, { 'player.playQuality': 'flac', 'player.urlSource': 'account' })
   assert.equal(await h.resolve(), 'https://audio.test/account-128k')
   assert.equal(h.accountRequests[0][2], '128k')
 })
 
 test('a 320k playback request reuses the account standard-quality result without another ticket', async() => {
   const h = harness({ account: async(music, quality) => ({ url: `https://audio.test/account-${quality}`, quality }) })
-  Object.assign(h.setting, { 'player.playQuality': '320k', 'player.urlSource': 'account', 'player.noVipStandardQuality': true })
+  h.membership.vip = false
+  Object.assign(h.setting, { 'player.playQuality': '320k', 'player.urlSource': 'account' })
   assert.equal(await h.resolve(), 'https://audio.test/account-128k')
   assert.equal(await h.resolve(), 'https://audio.test/account-128k')
   assert.equal(h.accountRequests.length, 1)
-  const context = cacheContext.getMusicUrlCacheContext(h.setting)
+  const context = h.cacheContext.getMusicUrlCacheContext(h.setting)
   assert.equal(await h.data.getMusicUrl(song, '128k', context), 'https://audio.test/account-128k')
   assert.equal(await h.data.getMusicUrl(song, '320k', context), '')
   assert.equal(h.values.get(`${constants.storageDataPrefix.musicUrl}${song.id}_320k`).actualQuality, '128k')
@@ -194,7 +204,8 @@ test('a script downgrade is reusable for playback while an exact download must r
 
 test('an account downgrade does not satisfy an explicit higher-quality download', async() => {
   const h = harness({ account: async(music, quality) => ({ url: `https://audio.test/account-${quality}`, quality }) })
-  Object.assign(h.setting, { 'player.playQuality': '320k', 'player.urlSource': 'account', 'player.noVipStandardQuality': true })
+  h.membership.vip = false
+  Object.assign(h.setting, { 'player.playQuality': '320k', 'player.urlSource': 'account' })
   await h.resolve()
   assert.equal(await h.resolveDownload({ quality: '320k' }), 'https://audio.test/account-320k')
   assert.equal(h.accountRequests.length, 2)
@@ -204,7 +215,8 @@ test('an account downgrade does not satisfy an explicit higher-quality download'
 test('a non-VIP account failure preserves an explicit download tier for script fallback', async() => {
   for (const quality of ['320k', 'flac']) {
     const h = harness({ request: async(id, music, requested) => ({ url: 'https://audio.test/full-quality', type: requested }) })
-    Object.assign(h.setting, { 'player.urlSource': 'account', 'player.noVipStandardQuality': true })
+    h.membership.vip = false
+    Object.assign(h.setting, { 'player.urlSource': 'account' })
     assert.equal(await h.resolveDownload({ quality, urlSourceOrder: 'accountFirst' }), 'https://audio.test/full-quality')
     assert.equal(h.accountRequests.length, 1)
     assert.equal(h.accountRequests[0][1], quality)
@@ -230,9 +242,10 @@ test('an unavailable exact download rejects instead of accepting its playback do
 
 test('downgrade mappings are invalidated by account limits, source order and strategy changes', async() => {
   const account = harness({ account: async(music, quality) => ({ url: `https://audio.test/account-${quality}`, quality }) })
-  Object.assign(account.setting, { 'player.playQuality': '320k', 'player.urlSource': 'account', 'player.noVipStandardQuality': true })
+  account.membership.vip = false
+  Object.assign(account.setting, { 'player.playQuality': '320k', 'player.urlSource': 'account' })
   await account.resolve()
-  account.setting['player.noVipStandardQuality'] = false
+  account.membership.vip = true
   assert.equal(await account.resolve(), 'https://audio.test/account-320k')
   assert.equal(account.accountRequests.length, 2)
 
@@ -283,7 +296,8 @@ test('an internal exact-quality fallback ignores a playback request-quality mapp
 test('a second playback waits for a queued cache write without issuing another account ticket', async() => {
   const gate = deferred()
   const h = harness({ cacheWriteGate: gate, account: async(music, quality) => ({ url: `https://audio.test/account-${quality}`, quality }) })
-  Object.assign(h.setting, { 'player.playQuality': '320k', 'player.urlSource': 'account', 'player.noVipStandardQuality': true })
+  h.membership.vip = false
+  Object.assign(h.setting, { 'player.playQuality': '320k', 'player.urlSource': 'account' })
   assert.equal(await h.resolve(), 'https://audio.test/account-128k')
   let finished = false
   const second = h.resolve().then(url => { finished = true; return url })
@@ -298,9 +312,23 @@ test('a second playback waits for a queued cache write without issuing another a
 test('a cache write failure does not reject a playable URL or leave an unhandled rejection', async() => {
   const gate = deferred()
   const h = harness({ cacheWriteGate: gate, account: async(music, quality) => ({ url: `https://audio.test/account-${quality}`, quality }) })
-  Object.assign(h.setting, { 'player.playQuality': '320k', 'player.urlSource': 'account', 'player.noVipStandardQuality': true })
+  h.membership.vip = false
+  Object.assign(h.setting, { 'player.playQuality': '320k', 'player.urlSource': 'account' })
   assert.equal(await h.resolve(), 'https://audio.test/account-128k')
   gate.reject(new Error('Storage unavailable'))
   await flush()
   assert.equal(h.values.size, 0)
+})
+
+test('unknown status does not cap QQ playback, and neither scripts, downloads nor standard playback need a VIP query', async() => {
+  const h = harness({ account: async(music, quality) => ({ url: 'https://audio.test/account-' + quality, quality }) })
+  h.setting['player.playQuality'] = 'flac'
+  await h.resolve(); assert.equal(h.membership.checks, 0)
+  h.setting['player.urlSource'] = 'account'
+  assert.equal(await h.resolve(), 'https://audio.test/account-flac')
+  assert.ok(h.membership.checks > 0)
+  h.membership.vip = false; const count = h.membership.checks
+  await h.resolveDownload({ quality: 'flac', isRefresh: true }); assert.equal(h.accountRequests.at(-1)[1], 'flac')
+  h.setting['player.playQuality'] = '128k'; await h.resolve()
+  assert.equal(h.membership.checks, count)
 })

@@ -49,7 +49,7 @@ import { toMD5 } from '@/utils/tools'
 import { sizeFormate } from '@/utils/common'
 import { inspectDownloadMedia, DOWNLOAD_AUDIO_HEADERS } from './downloadAudio'
 import { getDownloadQuality } from './downloadQuality'
-import { prepareDownloadMusicInfos } from './downloadCatalog'
+import { prepareDownloadMusicInfo } from './downloadCatalog'
 import { isRequestCancelled } from '@/utils/message'
 import { playbackLog } from '@/utils/playbackLog'
 
@@ -172,27 +172,30 @@ const cancelTaskUrl = (task: LX.Download.DownloadTask) => {
   enqueue?.cancel()
 }
 const resolveTaskUrl = async(task: LX.Download.DownloadTask) => {
-  // 恢复旧任务也要补齐公开音质信息；新任务复用缓存，不重复请求详情。
-  const controller = new AbortController()
-  resolvingCatalogs.set(task, controller)
-  try {
-    const [musicInfo] = await prepareDownloadMusicInfos([task.musicInfo], controller.signal)
-    if (!isCurrentTask(task) || getDownloadTaskItem(task.id)?.status !== 'resolving') return null
-    if (musicInfo !== task.musicInfo && !await updateTask(task, { musicInfo }, true)) return null
-  } catch (error) {
-    if (isRequestCancelled(error)) return null
-    throw error
-  } finally {
-    if (resolvingCatalogs.get(task) === controller) resolvingCatalogs.delete(task)
+  // 升级前的任务没有音质选择快照，保留原来的曲库补查。
+  if (!task.qualityPlanned) {
+    const controller = new AbortController()
+    resolvingCatalogs.set(task, controller)
+    try {
+      const musicInfo = await prepareDownloadMusicInfo(task.musicInfo, controller.signal)
+      if (!isCurrentTask(task) || getDownloadTaskItem(task.id)?.status !== 'resolving') return null
+      if (musicInfo !== task.musicInfo && !await updateTask(task, { musicInfo }, true)) return null
+    } catch (error) {
+      if (isRequestCancelled(error)) return null
+      throw error
+    } finally {
+      if (resolvingCatalogs.get(task) === controller) resolvingCatalogs.delete(task)
+    }
   }
   if (!isCurrentTask(task) || getDownloadTaskItem(task.id)?.status !== 'resolving') return null
-  const quality = getDownloadQuality(task.musicInfo, task.requestedQuality ?? task.quality)
+  const requested = task.requestedQuality ?? task.quality
+  const quality = task.qualityPlanned ? requested : getDownloadQuality(task.musicInfo, requested)
   // 各音源都必须提供这一档，取链失败直接报错，不再请求更低音质。
   const request = createUrlRequest(task.musicInfo, quality)
   resolvingUrls.set(task, request)
   try {
     const url = await request.promise
-    if (url !== null) playbackLog('download.quality_resolved', () => ({ taskId: task.id, musicId: task.musicInfo.id, requestedQuality: task.requestedQuality ?? task.quality, quality }))
+    if (url !== null) playbackLog('download.quality_resolved', () => ({ taskId: task.id, musicId: task.musicInfo.id, requestedQuality: requested, quality }))
     return url === null ? null : { url, media: request.media, quality }
   } catch (error) {
     if (!isRequestCancelled(error)) playbackLog('download.quality_failed', () => ({ taskId: task.id, musicId: task.musicInfo.id, quality, error }))
@@ -1248,6 +1251,7 @@ const addTasksToCatalog = async(musicInfos: LX.Music.MusicInfoOnline[], quality:
       musicInfo,
       quality: targetQuality,
       requestedQuality: targetQuality,
+      qualityPlanned: true,
       status: 'waiting',
       progress: { progress: 0, downloaded: 0, total: 0, speed: '' },
       fileName: buildFileName(musicInfo, targetQuality),
@@ -1270,14 +1274,13 @@ const addTasksToCatalog = async(musicInfos: LX.Music.MusicInfoOnline[], quality:
   return added.map(task => task.id)
 }
 
-export const addTasks = async(musicInfos: LX.Music.MusicInfoOnline[], quality: LX.Quality = settingState.setting['download.quality']) => {
+export const addTasks = async(musicInfos: LX.Music.MusicInfoOnline[], quality: LX.Quality) => {
   await init()
   resumeDispatch()
-  // 先探测公开曲库音质，再按歌曲上限登记/查重；网络等待不占用目录操作队列。
-  const prepared = await prepareDownloadMusicInfos(musicInfos)
+  // 单曲传入选择时的曲库快照，多选直接按列表已有信息定档；入队不再发起音质探测。
   // 查重、清理旧文件和登记任务共用目录队列：等待期间另一批不能覆盖
   // 同一任务，删除中的原生 worker 也必须先停下，才可复用其 .part。
-  return withCatalogWrite(async() => addTasksToCatalog(prepared, quality))
+  return withCatalogWrite(async() => addTasksToCatalog(musicInfos, quality))
 }
 
 const preparePause = (task: LX.Download.DownloadTask) => {

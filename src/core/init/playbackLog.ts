@@ -28,7 +28,7 @@ export default (setting: LX.AppSetting) => {
       quality: current['player.playQuality'],
       mode: current['player.togglePlayMethod'],
       urlSource: current['player.urlSource'],
-      standardOnly: current['player.noVipStandardQuality'],
+      accountQualityPolicy: 'auto',
       primarySource: current['common.apiSource'],
       sourceOrder: current['common.apiSourceOrder'],
     }

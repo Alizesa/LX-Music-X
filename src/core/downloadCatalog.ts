@@ -89,7 +89,8 @@ const readCatalog = async(mid: string, signal?: AbortSignal): Promise<CatalogInf
   }
 }
 
-const prepareMusicInfo = async(musicInfo: LX.Music.MusicInfoOnline, signal?: AbortSignal): Promise<LX.Music.MusicInfoOnline> => {
+export const prepareDownloadMusicInfo = async(musicInfo: LX.Music.MusicInfoOnline, signal?: AbortSignal): Promise<LX.Music.MusicInfoOnline> => {
+  throwIfAborted(signal)
   if (musicInfo.source !== 'tx') return musicInfo
   const songMid = [musicInfo.meta.songId, musicInfo.id.replace(/^tx_/, '')]
     .find((value): value is string => typeof value === 'string' && /^[a-zA-Z0-9]{14}$/.test(value))
@@ -115,19 +116,4 @@ const prepareMusicInfo = async(musicInfo: LX.Music.MusicInfoOnline, signal?: Abo
       _qualitys: Object.fromEntries(qualitys.map(({ type, size }) => [type, { size }])),
     },
   }
-}
-
-export const prepareDownloadMusicInfos = async(musicInfos: LX.Music.MusicInfoOnline[], signal?: AbortSignal): Promise<LX.Music.MusicInfoOnline[]> => {
-  throwIfAborted(signal)
-  const result = [...musicInfos]
-  let next = 0
-  await Promise.all(Array.from({ length: Math.min(CONCURRENCY, result.length) }, async() => {
-    while (next < musicInfos.length) {
-      throwIfAborted(signal)
-      const index = next++
-      result[index] = await prepareMusicInfo(musicInfos[index], signal)
-    }
-  }))
-  throwIfAborted(signal)
-  return result
 }

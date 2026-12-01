@@ -4,6 +4,7 @@ import { useI18n } from '@/lang'
 import { type Position } from '@/components/common/Menu'
 import Popup, { type PopupType } from '@/components/common/Popup'
 import Text from '@/components/common/Text'
+import DownloadQualityPicker from '@/components/DownloadQualityPicker'
 import Image from '@/components/common/Image'
 import { Icon } from '@/components/common/Icon'
 import AddToPlaylistIcon from '@/components/common/AddToPlaylistIcon'
@@ -30,7 +31,7 @@ const hasUrlCache = async(musicInfo: LX.Music.MusicInfo) => {
 }
 
 type IconName = ComponentProps<typeof Icon>['name']
-type Mode = 'actions' | 'add' | 'remove'
+type Mode = 'actions' | 'add' | 'remove' | 'download'
 
 /**
  * 面板里的一行。`icon` 是字体里那个图标；「收藏」和「添加到歌单」用的是自绘图标
@@ -50,7 +51,7 @@ export interface ListMenuProps {
   onCopyName: (selectInfo: SelectInfo) => void
   onRemoveCache: (selectInfo: SelectInfo) => void
   onDislikeMusic: (selectInfo: SelectInfo) => void
-  onDownload: (selectInfo: SelectInfo) => void
+  onDownloadConfirm: () => void
 }
 export interface ListMenuType {
   /** position 现在已经用不上了（改成从下方弹出），留着只是不想动 List 那边的调用签名 */
@@ -163,7 +164,7 @@ export default forwardRef<ListMenuType, ListMenuProps>((props, ref) => {
     }
   }
 
-  const openPlaylistPicker = async(nextMode: Mode) => {
+  const openPlaylistPicker = async(nextMode: 'add' | 'remove') => {
     if (busy || !selectInfoRef.current) return
     pickerController.current?.abort()
     const controller = new AbortController()
@@ -225,8 +226,7 @@ export default forwardRef<ListMenuType, ListMenuProps>((props, ref) => {
         close()
         break
       case 'download':
-        props.onDownload(selectInfo)
-        close()
+        if (!busy) setMode('download')
         break
       case 'copyName':
         props.onCopyName(selectInfo)
@@ -303,11 +303,16 @@ export default forwardRef<ListMenuType, ListMenuProps>((props, ref) => {
 
   const title = mode == 'actions'
     ? t('play_detail_more')
-    : t(mode == 'add' ? 'qq_playlist_add_to' : 'qq_playlist_remove_from')
+    : t(mode == 'download' ? 'download_quality' : mode == 'add' ? 'qq_playlist_add_to' : 'qq_playlist_remove_from')
 
   return (
     <Popup ref={popupRef} onHide={handleHide} title={title} position="bottom">
-      {mode == 'actions' ? renderActions() : renderPlaylists()}
+      {mode == 'download' ? current && (
+        <DownloadQualityPicker
+          target={current.selectedList.length ? current.selectedList : current.musicInfo}
+          onConfirm={() => { props.onDownloadConfirm(); close() }}
+        />
+      ) : mode == 'actions' ? renderActions() : renderPlaylists()}
     </Popup>
   )
 })

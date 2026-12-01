@@ -40,7 +40,7 @@ test('bulk download preparation bounds file operations and processes every path 
       try { await gate.promise; if (current % 7 === 0) throw new Error('missing file') } finally { pending-- }
     },
   })
-  const add = h.api.addTasks(Array.from({ length: 1000 }, (_, i) => song(`song-${i}`)))
+  const add = h.api.addTasks(Array.from({ length: 1000 }, (_, i) => song(`song-${i}`)), '128k')
   await flush()
   const initial = pending
   gate.resolve()
@@ -84,8 +84,8 @@ test('overlapping download batches share the same four file-operation slots', as
       try { await gate.promise } finally { active-- }
     },
   })
-  const first = h.api.addTasks(Array.from({ length: 50 }, (_, i) => song(`first-${i}`)))
-  const second = h.api.addTasks(Array.from({ length: 50 }, (_, i) => song(`second-${i}`)))
+  const first = h.api.addTasks(Array.from({ length: 50 }, (_, i) => song(`first-${i}`)), '128k')
+  const second = h.api.addTasks(Array.from({ length: 50 }, (_, i) => song(`second-${i}`)), '128k')
   await flush()
   gate.resolve()
   await Promise.all([first, second])
@@ -203,8 +203,8 @@ test('duplicate additions during file preparation neither replace the accepted t
   const gate = deferred()
   let cleanups = 0
   const h = harness({ unlink: async() => { cleanups++; await gate.promise } })
-  const first = h.api.addTasks([song('duplicate')])
-  const second = h.api.addTasks([song('duplicate')])
+  const first = h.api.addTasks([song('duplicate')], '128k')
+  const second = h.api.addTasks([song('duplicate')], '128k')
   await flush()
   gate.resolve()
   const accepted = await Promise.all([first, second])
@@ -222,12 +222,12 @@ test('readding a removed download waits until its old native work has stopped be
     unlink: async() => { if (stopping) cleanupsDuringStop++ },
     remove: async() => { stopping = true; await gate.promise; stopping = false },
   })
-  const [id] = await h.api.addTasks([song('again')])
+  const [id] = await h.api.addTasks([song('again')], '128k')
   await flush()
   const removing = h.api.removeTasks([id])
   await flush()
   assert.equal(stopping, true)
-  const adding = h.api.addTasks([song('again')])
+  const adding = h.api.addTasks([song('again')], '128k')
   await flush()
   gate.resolve()
   await Promise.all([removing, adding])
