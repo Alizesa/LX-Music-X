@@ -1,7 +1,8 @@
-import { useRef, useState, useMemo, forwardRef, useImperativeHandle } from 'react'
+import { type MutableRefObject, useRef, useState, useMemo, forwardRef, useImperativeHandle } from 'react'
 import { FlatList, View, RefreshControl, type FlatListProps } from 'react-native'
 
 import ListItem from './ListItem'
+import { useListScrollRestore } from '@/utils/hooks/useListScrollRestore'
 // import { navigations } from '@/navigation'
 import { type ListInfoItem } from '@/store/songlist/state'
 import { useLayout } from '@/utils/hooks'
@@ -18,6 +19,7 @@ const MIN_WIDTH = scaleSizeW(110)
 const GAP = scaleSizeW(20)
 
 export interface ListProps {
+  scrollOffset?: MutableRefObject<number>
   onRefresh: () => void
   onLoadMore: () => void
   onOpenDetail: (item: ListInfoItem, index: number) => void
@@ -29,9 +31,10 @@ export interface ListType {
   setStatus: (val: Status) => void
 }
 
-export default forwardRef<ListType, ListProps>(({ onRefresh, onLoadMore, onOpenDetail }, ref) => {
+export default forwardRef<ListType, ListProps>(({ onRefresh, onLoadMore, onOpenDetail, scrollOffset }, ref) => {
   const flatListRef = useRef<FlatList>(null)
   const [listSnapshot, setListSnapshot] = useState<{ list: ListInfoItem[] }>({ list: [] })
+  const scroll = useListScrollRestore(flatListRef, true, listSnapshot.list.length > 0, scrollOffset)
   const [showSource, setShowSource] = useState(false)
   const [status, setStatus] = useState<Status>('idle')
   const { onLayout, width } = useLayout()
@@ -152,6 +155,7 @@ export default forwardRef<ListType, ListProps>(({ onRefresh, onLoadMore, onOpenD
               <FlatList
                 key={String(rowInfo.num)}
                 ref={flatListRef}
+                {...scroll}
                 style={styles.list}
                 columnWrapperStyle={{ justifyContent: 'space-evenly' }}
                 numColumns={rowInfo.num}

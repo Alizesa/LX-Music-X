@@ -13,7 +13,7 @@ import { beginSearchRequest, finishSearchRequest } from './request'
 export const search = async(text: string, page: number, isRefresh = false): Promise<SingerItem[] | null> => {
   const listInfo = searchSingerState.listInfo
   if (!text) return null
-  const signal = beginSearchRequest('singer')
+  const signal = beginSearchRequest('singer', 'tx', text)
   try {
     if (page === 1 && !isRefresh && await restoreSearchResult('singer', 'tx', text, signal)) return listInfo.list
     if (signal.aborted) return null

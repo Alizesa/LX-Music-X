@@ -28,7 +28,7 @@ export const clearListInfo: typeof searchSonglistActions.clearListInfo = (source
 export const search = async(text: string, page: number, sourceId: Source, isRefresh = false): Promise<ListInfoItem[] | null> => {
   const listInfo = searchSonglistState.listInfos[sourceId]!
   if (!text) return null
-  const signal = beginSearchRequest('songlist')
+  const signal = beginSearchRequest('songlist', sourceId, text)
   try {
     if (page === 1 && !isRefresh && await restoreSearchResult('songlist', sourceId, text, signal)) return listInfo.list
     if (signal.aborted) return null

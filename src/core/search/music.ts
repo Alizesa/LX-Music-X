@@ -28,7 +28,7 @@ export const clearListInfo: typeof searchMusicActions.clearListInfo = (source) =
 export const search = async(text: string, page: number, sourceId: Source, isRefresh = false): Promise<LX.Music.MusicInfoOnline[] | null> => {
   const listInfo = searchMusicState.listInfos[sourceId]!
   if (!text) return null
-  const signal = beginSearchRequest('music')
+  const signal = beginSearchRequest('music', sourceId, text)
   try {
     if (page === 1 && !isRefresh && await restoreSearchResult('music', sourceId, text, signal)) return listInfo.list
     if (signal.aborted) return null

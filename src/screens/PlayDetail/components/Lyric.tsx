@@ -67,6 +67,15 @@ const LrcLine = memo(({ line, lineNum, activeLine, fontSizeSetting }: LineProps)
 })
 // 首屏渲染数量固定，远处的当前句由定位逻辑带入渲染窗口。
 const INITIAL_LYRIC_LINES = 30
+// 一个解析结果对应一个测量表；进度变化不换表，也不把整行歌词存进布局 key。
+const datasetIds = new WeakMap<Line[], number>()
+let nextDataset = 0
+const datasetKey = (lines: Line[]) => {
+  let id = datasetIds.get(lines)
+  if (id == null) datasetIds.set(lines, id = ++nextDataset)
+  return id
+}
+const lineKey: FlatListType['keyExtractor'] = (_item, index) => String(index)
 
 export default ({ fontSizeSetting }: { fontSizeSetting: FontSizeSetting }) => {
   const lyricLines = useLrcSet()
@@ -96,7 +105,6 @@ export default ({ fontSizeSetting }: { fontSizeSetting: FontSizeSetting }) => {
       <LrcLine fontSizeSetting={fontSizeSetting} line={item} lineNum={index} activeLine={line} />
     )
   }
-  const getkey: FlatListType['keyExtractor'] = (item, index) => `${index}${item.text}`
 
   const spaceComponent = useMemo(() => (
     <View style={styles.space} onLayout={handleSpaceLayout}></View>
@@ -105,10 +113,11 @@ export default ({ fontSizeSetting }: { fontSizeSetting: FontSizeSetting }) => {
   return (
     <>
       <FlatList
+        key={datasetKey(lyricLines)}
         data={lyricLines}
         renderItem={renderItem}
         CellRendererComponent={CellRendererComponent}
-        keyExtractor={getkey}
+        keyExtractor={lineKey}
         style={[styles.container, { opacity: ready ? 1 : 0 }]}
         ref={flatListRef}
         showsVerticalScrollIndicator={false}

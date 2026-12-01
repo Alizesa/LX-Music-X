@@ -1,3 +1,4 @@
+import type { SearchResultProps } from './List'
 import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react'
 
 import { navigations } from '@/navigation'
@@ -12,7 +13,7 @@ export interface AlbumListType {
   loadList: (text: string, source: Source) => void
 }
 
-export default forwardRef<AlbumListType, {}>((props, ref) => {
+export default forwardRef<AlbumListType, SearchResultProps>(({ scrollOffset }, ref) => {
   const listRef = useRef<AlbumGridListType>(null)
   const textRef = useRef('')
   const isUnmountedRef = useRef(false)
@@ -22,10 +23,8 @@ export default forwardRef<AlbumListType, {}>((props, ref) => {
       const list = await search(textRef.current, page, isRefresh)
       // null：这次结果已经作废（关键词换了），列表归新的那次请求管
       if (list == null || isUnmountedRef.current) return
-      requestAnimationFrame(() => {
-        listRef.current?.setList(list)
-        listRef.current?.setStatus(searchAlbumState.listInfo.maxPage <= page ? 'end' : 'idle')
-      })
+      listRef.current?.setList(list)
+      listRef.current?.setStatus(searchAlbumState.listInfo.maxPage <= searchAlbumState.listInfo.page ? 'end' : 'idle')
     } catch (err) {
       console.log(err)
       if (isUnmountedRef.current) return
@@ -76,6 +75,7 @@ export default forwardRef<AlbumListType, {}>((props, ref) => {
 
   return (
     <AlbumGridList
+      scrollOffset={scrollOffset}
       ref={listRef}
       onRefresh={handleRefresh}
       onLoadMore={handleLoadMore}

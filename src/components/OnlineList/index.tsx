@@ -10,6 +10,7 @@ import { addTasks } from '@/core/download'
 import { useScreenVisible } from '@/utils/hooks/useScreenVisible'
 
 export interface OnlineListProps {
+  scrollOffset?: ListProps['scrollOffset']
   onRefresh: ListProps['onRefresh']
   onLoadMore: ListProps['onLoadMore']
   onPlayList?: ListProps['onPlayList']
@@ -25,6 +26,7 @@ export interface OnlineListType {
 }
 
 export default forwardRef<OnlineListType, OnlineListProps>(({
+  scrollOffset,
   onRefresh,
   onLoadMore,
   onPlayList,
@@ -81,6 +83,7 @@ export default forwardRef<OnlineListType, OnlineListProps>(({
           onShowMenu={showMenu}
           onMuiltSelectMode={hancelMultiSelect}
           onSelectAll={isAll => multipleModeBarRef.current?.setIsSelectAll(isAll)}
+          scrollOffset={scrollOffset}
           onRefresh={onRefresh}
           onLoadMore={onLoadMore}
           onPlayList={onPlayList}

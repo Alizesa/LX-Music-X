@@ -1,4 +1,4 @@
-import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
+import { type MutableRefObject, forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
 import { FlatList, Platform, RefreshControl, TouchableOpacity, View, type FlatListProps } from 'react-native'
 
 import Text from '@/components/common/Text'
@@ -19,6 +19,7 @@ const GAP = scaleSizeW(20)
 export type Status = 'loading' | 'refreshing' | 'end' | 'error' | 'idle'
 
 export interface AlbumListProps {
+  scrollOffset?: MutableRefObject<number>
   onRefresh: () => void
   onLoadMore: () => void
   onOpenDetail: (item: AlbumItem, index: number) => void
@@ -30,7 +31,7 @@ export interface AlbumListType {
   setStatus: (val: Status) => void
 }
 
-export default forwardRef<AlbumListType, AlbumListProps>(({ onRefresh, onLoadMore, onOpenDetail, releaseOnHide = false }, ref) => {
+export default forwardRef<AlbumListType, AlbumListProps>(({ onRefresh, onLoadMore, onOpenDetail, releaseOnHide = false, scrollOffset }, ref) => {
   const [listSnapshot, setListSnapshot] = useState<{ list: AlbumItem[] }>({ list: [] })
   const currentList = listSnapshot.list
   const [status, setStatus] = useState<Status>('idle')
@@ -42,7 +43,7 @@ export default forwardRef<AlbumListType, AlbumListProps>(({ onRefresh, onLoadMor
   const visibleRef = useRef(visible)
   visibleRef.current = visible
   const listRef = useRef<FlatList<AlbumItem>>(null)
-  const scrollRestore = useListScrollRestore(listRef, visible, currentList.length > 0)
+  const scrollRestore = useListScrollRestore(listRef, visible, currentList.length > 0, scrollOffset)
   useEffect(() => {
     if (visible) return
     setListSnapshot({ list: [] })

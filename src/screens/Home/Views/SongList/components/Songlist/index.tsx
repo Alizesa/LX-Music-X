@@ -6,6 +6,7 @@ import { navigations } from '@/navigation'
 import commonState from '@/store/common/state'
 
 export interface SonglistProps {
+  scrollOffset?: ListProps['scrollOffset']
   onRefresh: ListProps['onRefresh']
   onLoadMore: ListProps['onLoadMore']
 }
@@ -15,6 +16,7 @@ export interface SonglistType {
 }
 
 export default forwardRef<SonglistType, SonglistProps>(({
+  scrollOffset,
   onRefresh,
   onLoadMore,
 }, ref) => {
@@ -37,6 +39,7 @@ export default forwardRef<SonglistType, SonglistProps>(({
   return (
     <List
       ref={listRef}
+      scrollOffset={scrollOffset}
       onRefresh={onRefresh}
       onLoadMore={onLoadMore}
       onOpenDetail={handleOpenDetail}

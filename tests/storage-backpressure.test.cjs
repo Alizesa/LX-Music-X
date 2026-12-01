@@ -209,3 +209,25 @@ test('memory pressure uses immediate search release while entering the backgroun
   pressure(5)
   assert.deepEqual(calls, [false, true])
 })
+
+test('search pressure protects only the visible source and type; a brief cover keeps large results until real pressure', async() => {
+  const h = searchHarness(); h.seed(h.music.listInfos.tx, 6000); h.seed(h.singer.listInfo, 400)
+  const release = h.api.retainSearchResults('music', 'tx')
+  await h.api.releaseIdleSearchCaches(true)
+  assert.equal(h.music.listInfos.tx.list.length, 6000); assert.equal(h.singer.listInfo.list.length, 0)
+  release(true); assert.equal([...h.tasks.values()][0].delay, 60000)
+  const again = h.api.retainSearchResults('music', 'tx'); assert.equal(h.tasks.size, 0)
+  const list = h.music.listInfos.tx.list; h.music.listInfos.tx.page = 3; h.music.listInfos.tx.key = '3__query'
+  assert.equal(await h.api.restoreSearchResult('music', 'tx', 'query'), true); assert.equal(h.music.listInfos.tx.list, list)
+  again(true); await h.api.releaseIdleSearchCaches(true)
+  assert.equal(h.music.listInfos.tx.list.length, 0); assert.equal(h.saves.length, 0)
+})
+
+test('pressure keeps an exact persisted search snapshot, but never resurrects it after further pagination', async() => {
+  const h = searchHarness(); const info = h.music.listInfos.tx; h.seed(info, 5)
+  await h.api.releaseIdleSearchCaches(); assert.equal(await h.api.restoreSearchResult('music', 'tx', 'query'), true)
+  await h.api.releaseIdleSearchCaches(true); assert.equal(info.list.length, 0)
+  assert.equal(await h.api.restoreSearchResult('music', 'tx', 'query'), true); assert.equal(info.list.length, 5)
+  info.list.push({ id: 'later' }); info.page = 2; info.key = '2__query'
+  await h.api.releaseIdleSearchCaches(true); assert.equal(await h.api.restoreSearchResult('music', 'tx', 'query'), false)
+})

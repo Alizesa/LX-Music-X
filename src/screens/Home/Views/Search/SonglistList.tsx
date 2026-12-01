@@ -1,3 +1,4 @@
+import type { SearchResultProps } from './List'
 import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react'
 
 import { search } from '@/core/search/songlist'
@@ -14,37 +15,27 @@ export interface MusicListType {
   loadList: (text: string, source: Source) => void
 }
 
-export default forwardRef<MusicListType, {}>((props, ref) => {
+const pageStatus = (source: Source) => {
+  const info = searchSonglistState.listInfos[source]!
+  // maxPages 是聚合搜索的各源游标；单源列表的页数来自自己的 total/limit。
+  const max = source === 'all' ? searchSonglistState.maxPages.all : Math.ceil(info.total / info.limit)
+  return max != null && info.page >= max ? 'end' : 'idle'
+}
+
+export default forwardRef<MusicListType, SearchResultProps>(({ scrollOffset }, ref) => {
   const listRef = useRef<SonglistType>(null)
   const searchInfoRef = useRef<{ text: string, source: Source }>({ text: '', source: 'kw' })
   const isUnmountedRef = useRef(false)
   useImperativeHandle(ref, () => ({
     async loadList(text, source) {
-      // 和 MusicList 一样：翻页/刷新读的是这个 ref，必须在两个分支之前赋值。
-      // 切歌单/歌曲标签会重挂本组件，不加这一句的话，"直接用已缓存结果"的分支
-      // 会让 ref 停在初始的 {text:'', source:'kw'}，翻页就变成请求一个空关键词。
-      searchInfoRef.current.text = text
-      searchInfoRef.current.source = source
-      // const listDetailInfo = searchSonglistState.listDetailInfo
-      listRef.current?.setList([], source == 'all')
-      if (searchSonglistState.searchText == text && searchSonglistState.source == source && searchSonglistState.listInfos[searchSonglistState.source]!.list.length) {
-        requestAnimationFrame(() => {
-          listRef.current?.setList(searchSonglistState.listInfos[searchSonglistState.source]!.list, source == 'all')
-        })
-      } else {
-        listRef.current?.setStatus('loading')
-        const page = 1
-        return search(text, page, source).then((list) => {
-          // null 表示这次结果已被更新的请求顶掉，列表归那次请求管
-          if (list == null || isUnmountedRef.current) return
-          requestAnimationFrame(() => {
-            listRef.current?.setList(list, source == 'all')
-            listRef.current?.setStatus(searchSonglistState.maxPages[searchSonglistState.source] == page ? 'end' : 'idle')
-          })
-        }).catch(() => {
-          listRef.current?.setStatus('error')
-        })
-      }
+      searchInfoRef.current = { text, source }
+      listRef.current?.setStatus('loading')
+      try {
+        const list = await search(text, 1, source)
+        if (list == null || isUnmountedRef.current) return
+        listRef.current?.setList(list, source == 'all')
+        listRef.current?.setStatus(pageStatus(source))
+      } catch { if (!isUnmountedRef.current) listRef.current?.setStatus('error') }
     },
   }), [])
 
@@ -63,7 +54,7 @@ export default forwardRef<MusicListType, {}>((props, ref) => {
       // null：结果作废，列表归发起更新的那次请求管
       if (list == null || isUnmountedRef.current) return
       listRef.current?.setList(list, searchInfoRef.current.source == 'all')
-      listRef.current?.setStatus(searchSonglistState.maxPages[searchSonglistState.source] == page ? 'end' : 'idle')
+      listRef.current?.setStatus(pageStatus(searchInfoRef.current.source))
     }).catch(() => {
       listRef.current?.setStatus('error')
     })
@@ -76,13 +67,14 @@ export default forwardRef<MusicListType, {}>((props, ref) => {
       // 同上：拿不到有效结果就别动列表
       if (list == null || isUnmountedRef.current) return
       listRef.current?.setList(list, searchInfoRef.current.source == 'all')
-      listRef.current?.setStatus(searchSonglistState.maxPages[searchSonglistState.source] == page ? 'end' : 'idle')
+      listRef.current?.setStatus(pageStatus(searchInfoRef.current.source))
     }).catch(() => {
       listRef.current?.setStatus('error')
     })
   }
 
   return <Songlist
+    scrollOffset={scrollOffset}
     ref={listRef}
     onRefresh={handleRefresh}
     onLoadMore={handleLoadMore}

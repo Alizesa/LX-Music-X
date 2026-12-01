@@ -1,4 +1,6 @@
+import type { SearchResultProps } from './List'
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
+import { useListScrollRestore } from '@/utils/hooks/useListScrollRestore'
 import { FlatList, RefreshControl, TouchableOpacity, View, type FlatListProps } from 'react-native'
 
 import Text from '@/components/common/Text'
@@ -23,10 +25,12 @@ export interface SingerListType {
 
 const AVATAR_SIZE = scaleSizeW(48)
 
-export default forwardRef<SingerListType, {}>((props, ref) => {
+export default forwardRef<SingerListType, SearchResultProps>(({ scrollOffset }, ref) => {
   const theme = useTheme()
   const t = useI18n()
   const [list, setList] = useState<SingerItem[]>([])
+  const flatList = useRef<FlatList<SingerItem>>(null)
+  const scroll = useListScrollRestore(flatList, true, list.length > 0, scrollOffset)
   const [listRevision, setListRevision] = useState(0)
   const [status, setStatus] = useState<Status>('idle')
   const textRef = useRef('')
@@ -39,7 +43,7 @@ export default forwardRef<SingerListType, {}>((props, ref) => {
       if (result == null || isUnmountedRef.current) return
       setList(result)
       setListRevision(value => value + 1)
-      setStatus(searchSingerState.listInfo.maxPage <= page ? 'end' : 'idle')
+      setStatus(searchSingerState.listInfo.maxPage <= searchSingerState.listInfo.page ? 'end' : 'idle')
     } catch (err) {
       console.log(err)
       if (isUnmountedRef.current) return
@@ -119,6 +123,8 @@ export default forwardRef<SingerListType, {}>((props, ref) => {
 
   return (
     <FlatList
+      ref={flatList}
+      {...scroll}
       data={list}
       extraData={listRevision}
       style={styles.list}

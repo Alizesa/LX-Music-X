@@ -11,7 +11,9 @@ interface Snapshot { savedAt: number, info: ListInfo, maxPages?: Partial<Record<
 const IDLE_DELAY = 60_000
 const MEMORY_LIMIT = 3000
 const DISK_TTL = 15 * 60_000
-let holders = 0
+const holders = new Map<string, number>()
+const protectedResult = (kind: Kind, source: string) => holders.has('*') || holders.has(kind + '_' + source)
+const diskKeys = new WeakMap<unknown[], string | null>()
 let timer: ReturnType<typeof setTimeout> | null = null
 let releasing: Promise<void> = Promise.resolve()
 // 磁盘删除失败时也不能在本次运行中恢复已被新结果取代的快照。
@@ -24,12 +26,12 @@ const records = () => [
   { kind: 'album' as const, source: 'tx', info: album.listInfo as ListInfo },
 ]
 
-const scheduleRelease = () => {
-  if (holders || timer) return
-  const count = records().reduce((sum, record) => sum + record.info.list.length, 0)
+const scheduleRelease = (covered = false) => {
+  if (timer) return
+  const count = records().reduce((sum, { kind, source, info }) => sum + (protectedResult(kind, source) ? 0 : info.list.length), 0)
   if (!count) return
   const pressure = count > MEMORY_LIMIT
-  timer = setTimeout(() => { void releaseIdleSearchCaches(pressure) }, pressure ? 0 : IDLE_DELAY)
+  timer = setTimeout(() => { void releaseIdleSearchCaches(pressure) }, pressure && !covered ? 0 : IDLE_DELAY)
 }
 onSearchSettled(scheduleRelease)
 
@@ -47,18 +49,23 @@ export const invalidateSearchResult = (kind: Kind, source: string) => {
   })
 }
 
-/** 搜索页面仍在导航栈中时保留返回所需数据；关闭后才允许淘汰。 */
-export const retainSearchResults = () => {
-  holders++
+/** 仅保护可见的结果；短暂遮挡留出返回窗口，真正的系统内存压力不等待。 */
+export const retainSearchResults = (kind?: Kind, source?: string) => {
+  const key = kind ? kind + '_' + source : '*'
+  holders.set(key, (holders.get(key) ?? 0) + 1)
   if (timer) clearTimeout(timer)
   timer = null
+  scheduleRelease()
   let released = false
-  return () => {
+  return (covered = false) => {
     if (released) return
     released = true
-    holders--
-    if (holders) return
-    scheduleRelease()
+    const count = holders.get(key)!
+    if (count === 1) holders.delete(key)
+    else holders.set(key, count - 1)
+    if (timer) clearTimeout(timer)
+    timer = null
+    scheduleRelease(covered)
   }
 }
 
@@ -72,27 +79,26 @@ const clearInfo = (info: ListInfo) => {
 }
 
 export const releaseIdleSearchCaches = async(pressure = false) => {
-  if (holders) return
   if (timer) clearTimeout(timer)
   timer = null
   if (pressure) {
     // 压力回收不能为即将释放的大列表再分配快照或等待写盘。
     for (const { kind, source, info } of records()) {
-      if (!info.list.length || isSearchPending(kind)) continue
+      if (protectedResult(kind, source) || !info.list.length || isSearchPending(kind, source)) continue
+      const hasSnapshot = diskKeys.get(info.list) === info.key && !invalidated.has(`${kind}_${source}`)
       clearInfo(info)
-      invalidateSearchResult(kind, source)
+      if (!hasSnapshot) invalidateSearchResult(kind, source)
     }
     return
   }
   releasing = releasing.catch(() => {}).then(async() => {
     for (const { kind, source, info } of records()) {
-      if (holders) return
-      if (!info.list.length || isSearchPending(kind)) continue
+      if (protectedResult(kind, source) || !info.list.length || isSearchPending(kind, source)) continue
       const currentList = info.list
       const snapshot: Snapshot = {
         savedAt: Date.now(),
         info: { ...info, list: [...currentList] },
-        maxPages: kind === 'music' ? { ...music.maxPages } : kind === 'songlist' ? { ...songlist.maxPages } : undefined,
+        maxPages: source !== 'all' ? undefined : kind === 'music' ? { ...music.maxPages } : { ...songlist.maxPages },
       }
       const key = `${kind}_${source}`
       let saved = false
@@ -102,8 +108,9 @@ export const releaseIdleSearchCaches = async(pressure = false) => {
       } catch (error) {
         console.warn('[Search] cache save:', error instanceof Error ? error.message : error)
       }
-      if (holders || info.list !== currentList || info.key !== snapshot.info.key) continue
-      if (saved) invalidated.delete(key)
+      if (info.list !== currentList || info.key !== snapshot.info.key) continue
+      if (saved) { invalidated.delete(key); diskKeys.set(currentList, info.key) }
+      if (protectedResult(kind, source)) continue
       clearInfo(info)
     }
   })
@@ -112,26 +119,32 @@ export const releaseIdleSearchCaches = async(pressure = false) => {
 
 /** 淘汰后的同一搜索可从本地恢复所有已翻页结果，不增加音源请求。 */
 export const restoreSearchResult = async(kind: Kind, source: string, text: string, signal?: AbortSignal) => {
-  await releasing
   const cacheKey = `${kind}_${source}`
   const isInvalid = () => signal?.aborted === true || invalidated.has(cacheKey)
   const record = records().find(item => item.kind === kind && item.source === source)
-  if (!record || record.info.list.length || isInvalid()) return false
-  const saved = await getSearchResultCache<Snapshot>(cacheKey).catch(() => null)
-  if (saved == null || record.info.list.length > 0 || isInvalid()) return false
-  if (!Number.isFinite(saved.savedAt) || Date.now() - saved.savedAt > DISK_TTL) return false
-  if (!Array.isArray(saved.info?.list) || !saved.info.list.length || !Number.isInteger(saved.info.page) || saved.info.page < 1) return false
-  const key = kind === 'songlist' ? `${saved.info.page}__${source}__${text}` : `${saved.info.page}__${text}`
-  if (saved.info.key !== key) return false
-  Object.assign(record.info, saved.info)
+  if (!record) return false
+  if (!record.info.list.length) await releasing
+  if (signal?.aborted) return false
+  const expectedKey = (page: number) => kind === 'songlist' ? page + '__' + source + '__' + text : page + '__' + text
+  let saved: Snapshot | null = null
+  if (record.info.list.length) {
+    if (record.info.key !== expectedKey(record.info.page)) return false
+  } else {
+    if (isInvalid()) return false
+    saved = await getSearchResultCache<Snapshot>(cacheKey).catch(() => null)
+    if (!saved || isInvalid() || record.info.list.length || !Number.isFinite(saved.savedAt) || Date.now() - saved.savedAt > DISK_TTL) return false
+    if (!Array.isArray(saved.info?.list) || !saved.info.list.length || !Number.isInteger(saved.info.page) || saved.info.page < 1 || saved.info.key !== expectedKey(saved.info.page)) return false
+    Object.assign(record.info, saved.info)
+    diskKeys.set(record.info.list, record.info.key)
+  }
   if (kind === 'music') {
     music.searchText = text
     music.source = source as typeof music.source
-    Object.assign(music.maxPages, saved.maxPages)
+    if (source === 'all' && saved?.maxPages) Object.assign(music.maxPages, saved.maxPages)
   } else if (kind === 'songlist') {
     songlist.searchText = text
     songlist.source = source as typeof songlist.source
-    Object.assign(songlist.maxPages, saved.maxPages)
+    if (source === 'all' && saved?.maxPages) Object.assign(songlist.maxPages, saved.maxPages)
   } else if (kind === 'singer') singer.searchText = text
   else album.searchText = text
   return true

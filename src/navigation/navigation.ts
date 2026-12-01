@@ -15,6 +15,7 @@ import {
 } from './screenNames'
 
 import themeState from '@/store/theme/state'
+import commonState from '@/store/common/state'
 import { NAV_SHEAR_NATIVE_IDS } from '@/config/constant'
 import { getStatusBarStyle } from './utils'
 import { windowSizeTools } from '@/utils/windowSizeTools'
@@ -87,113 +88,92 @@ export async function pushHomeScreen() {
     },
   })
 }
+let openingPlayDetail = false
 export function pushPlayDetailScreen(componentId: string, skipAnimation = false) {
-  /*
-    Navigation.setDefaultOptions({
-      topBar: {
-        background: {
-          color: '#039893',
-        },
-        title: {
-          color: 'white',
-        },
-        backButton: {
-          title: '', // Remove previous screen name from back button
-          color: 'white',
-        },
-        buttonColor: 'white',
-      },
-      statusBar: {
-        style: 'light',
-      },
-      layout: {
-        orientation: ['portrait'],
-      },
-      bottomTabs: {
-        titleDisplayMode: 'alwaysShow',
-      },
-      bottomTab: {
-        textColor: 'gray',
-        selectedTextColor: 'black',
-        iconColor: 'gray',
-        selectedIconColor: 'black',
-      },
-    })
-  */
-  requestAnimationFrame(() => {
-    const theme = themeState.theme
-
-    void Navigation.push(componentId, {
-      component: {
-        name: PLAY_DETAIL_SCREEN,
-        options: {
-          topBar: {
-            visible: false,
-            height: 0,
-            drawBehind: false,
-          },
-          statusBar: {
-            drawBehind: true,
-            visible: true,
-            style: getStatusBarStyle(theme.isDark),
-            backgroundColor: 'transparent',
-          },
-          navigationBar: {
-            // visible: false,
-            backgroundColor: theme['c-content-background'],
-          },
-          layout: {
-            componentBackgroundColor: theme['c-content-background'],
-          },
-          animations: {
-            push: skipAnimation ? {} : {
-              sharedElementTransitions: [
-                {
-                  fromId: NAV_SHEAR_NATIVE_IDS.playDetail_pic,
-                  toId: NAV_SHEAR_NATIVE_IDS.playDetail_pic,
-                  interpolation: { type: 'spring' },
-                },
-              ],
-              elementTransitions: [
-                {
-                  id: NAV_SHEAR_NATIVE_IDS.playDetail_header,
-                  alpha: {
-                    from: 0, // We don't declare 'to' value as that is the element's current alpha value, here we're essentially animating from 0 to 1
-                    duration: 300,
-                  },
-                  translationY: {
-                    from: -32, // Animate translationY from 16dp to 0dp
-                    duration: 300,
-                  },
-                },
-                {
-                  id: NAV_SHEAR_NATIVE_IDS.playDetail_player,
-                  alpha: {
-                    from: 0, // We don't declare 'to' value as that is the element's current alpha value, here we're essentially animating from 0 to 1
-                    duration: 300,
-                  },
-                  translationY: {
-                    from: 32, // Animate translationY from 16dp to 0dp
-                    duration: 300,
-                  },
-                },
-              ],
+  if (openingPlayDetail) return
+  openingPlayDetail = true
+  requestAnimationFrame(async() => {
+    try {
+      // 播放条是回到当前播放器的入口；歌手、专辑等普通详情仍保留各自的返回历史。
+      const existing = commonState.componentIds.playDetail
+      if (existing) {
+        if (existing !== componentId) await Navigation.popTo(existing)
+        return
+      }
+      const theme = themeState.theme
+      await Navigation.push(componentId, {
+        component: {
+          name: PLAY_DETAIL_SCREEN,
+          options: {
+            topBar: {
+              visible: false,
+              height: 0,
+              drawBehind: false,
             },
-            pop: {
-              content: {
-                translationX: {
-                  from: 0,
-                  to: windowSizeTools.getSize().width,
-                  duration: 300,
+            statusBar: {
+              drawBehind: true,
+              visible: true,
+              style: getStatusBarStyle(theme.isDark),
+              backgroundColor: 'transparent',
+            },
+            navigationBar: {
+              // visible: false,
+              backgroundColor: theme['c-content-background'],
+            },
+            layout: {
+              componentBackgroundColor: theme['c-content-background'],
+            },
+            animations: {
+              push: skipAnimation ? {} : {
+                sharedElementTransitions: [
+                  {
+                    fromId: NAV_SHEAR_NATIVE_IDS.playDetail_pic,
+                    toId: NAV_SHEAR_NATIVE_IDS.playDetail_pic,
+                    interpolation: { type: 'spring' },
+                  },
+                ],
+                elementTransitions: [
+                  {
+                    id: NAV_SHEAR_NATIVE_IDS.playDetail_header,
+                    alpha: {
+                      from: 0, // We don't declare 'to' value as that is the element's current alpha value, here we're essentially animating from 0 to 1
+                      duration: 300,
+                    },
+                    translationY: {
+                      from: -32, // Animate translationY from 16dp to 0dp
+                      duration: 300,
+                    },
+                  },
+                  {
+                    id: NAV_SHEAR_NATIVE_IDS.playDetail_player,
+                    alpha: {
+                      from: 0, // We don't declare 'to' value as that is the element's current alpha value, here we're essentially animating from 0 to 1
+                      duration: 300,
+                    },
+                    translationY: {
+                      from: 32, // Animate translationY from 16dp to 0dp
+                      duration: 300,
+                    },
+                  },
+                ],
+              },
+              pop: {
+                content: {
+                  translationX: {
+                    from: 0,
+                    to: windowSizeTools.getSize().width,
+                    duration: 300,
+                  },
                 },
               },
             },
           },
         },
-      },
-    })
+      })
+    } catch (error) { console.warn('[Navigation] play detail:', error) } finally { openingPlayDetail = false }
   })
 }
+
 export function pushSonglistDetailScreen(componentId: string, info: ListInfoItem) {
   const theme = themeState.theme
 

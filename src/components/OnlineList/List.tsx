@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, useEffect, forwardRef, useImperativeHandle } from 'react'
+import { type MutableRefObject, useMemo, useRef, useState, useEffect, forwardRef, useImperativeHandle } from 'react'
 import { FlatList, type FlatListProps, RefreshControl, View } from 'react-native'
 
 // import { useMusicList } from '@/store/list/hook'
@@ -25,6 +25,7 @@ export interface ListProps {
   onShowMenu: (musicInfo: LX.Music.MusicInfoOnline, index: number, position: Position) => void
   onMuiltSelectMode: () => void
   onSelectAll: (isAll: boolean) => void
+  scrollOffset?: MutableRefObject<number>
   onRefresh: () => void
   onLoadMore: () => void
   onPlayList?: (index: number) => void
@@ -69,6 +70,7 @@ const List = forwardRef<ListType, ListProps>(({
   checkHomePagerIdle,
   rowType,
   releaseOnHide,
+  scrollOffset,
 }, ref) => {
   // const t = useI18n()
   const theme = useTheme()
@@ -91,7 +93,7 @@ const List = forwardRef<ListType, ListProps>(({
   const rowInfo = useRef(getRowInfo(rowType))
   const isShowAlbumName = useSettingValue('list.isShowAlbumName')
   const isShowInterval = useSettingValue('list.isShowInterval')
-  const scrollRestore = useListScrollRestore(flatListRef, visible, currentList.length > 0)
+  const scrollRestore = useListScrollRestore(flatListRef, visible, currentList.length > 0, scrollOffset)
   useEffect(() => {
     if (visible) return
     setList([])

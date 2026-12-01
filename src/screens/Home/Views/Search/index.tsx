@@ -30,6 +30,8 @@ export default () => {
   const layoutHeightRef = useRef<number>(0)
   const searchInfo = useRef<SearchInfo>({ temp_source: 'kw', source: 'kw', searchType: 'music' })
   const visible = useScreenVisible()
+  const visibleRef = useRef(visible)
+  visibleRef.current = visible
   const handleHideTipList = useCallback(() => {
     searchTipListRef.current?.hide()
   }, [])
@@ -65,6 +67,7 @@ export default () => {
     })
 
     const handleTypeChange = (type: SearchType) => {
+      if (!visibleRef.current) return
       searchInfo.current.searchType = type
       if (TX_ONLY_SEARCH_TYPES.includes(type)) {
         searchInfo.current.source = 'tx'
