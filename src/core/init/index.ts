@@ -9,6 +9,7 @@ import { initDeeplink } from './deeplink'
 import commonActions from '@/store/common/action'
 import settingState from '@/store/setting/state'
 import { checkUpdate, initializeVersion } from '@/core/version'
+import { initQQMusicPlaybackMembership } from '@/core/qqMusic'
 import { bootLog } from '@/utils/bootLog'
 import { cheatTip } from '@/utils/tools'
 import initPlaybackLog from './playbackLog'
@@ -40,6 +41,7 @@ export default async() => {
   bootLog('Font size changed.')
   const setting = await initializeRuntimeSettings()
   initPlaybackLog(setting)
+  initQQMusicPlaybackMembership()
   bootLog('Setting inited.')
   // console.log(setting)
 

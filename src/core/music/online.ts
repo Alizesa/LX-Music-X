@@ -7,7 +7,6 @@ import { updateListMusics } from '@/core/list'
 import settingState from '@/store/setting/state'
 import { isMusicUrlFailed, prepareMusicUrl, type ValidateMusicUrl } from './sourcePriority'
 import { isRequestCancelled, requestMsg } from '@/utils/message'
-import { getQQMusicPlaybackMembership } from '@/core/qqMusic'
 import { getMusicUrlCacheContext } from '@/utils/musicUrlCache'
 import { playbackLog, type PlaybackLogContext } from '@/utils/playbackLog'
 import { throwIfAborted } from '@/utils/abort'
@@ -55,14 +54,6 @@ export const getMusicUrl = async({ musicInfo, quality, isRefresh, allowToggleSou
   //   // return Promise.reject(new Error('该歌曲没有可播放的音频'))
   // }
   const targetQuality = quality ?? getPlayQuality(settingState.setting['player.playQuality'], musicInfo)
-  const accountFirst = urlSourceOrder ? urlSourceOrder === 'accountFirst' : settingState.setting['player.urlSource'] !== 'source'
-  // 先刷新账号优先播放的上下文，否则续费后仍可能一直命中上次的 128k 映射。
-  if (accountFirst && musicInfo.source === 'tx' && quality == null && targetQuality !== '128k') {
-    const controller = new AbortController()
-    registerCancel(() => { controller.abort() })
-    await getQQMusicPlaybackMembership(controller.signal)
-    assertActive()
-  }
   cacheContext ??= getMusicUrlCacheContext(settingState.setting, urlSourceOrder)
   playbackLog('url.cache_lookup', () => ({ ...trace, musicId: musicInfo.id, quality: targetQuality }))
   const cachedUrl = await getStoreMusicUrl(musicInfo, targetQuality, cacheContext, quality == null)

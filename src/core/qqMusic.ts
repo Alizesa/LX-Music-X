@@ -20,7 +20,7 @@ import { toNewMusicInfo, decodeName } from '@/utils'
 import musicSdk from '@/utils/musicSdk'
 import { cancelPlaylistReads, clearPlaylistSongsCache, readPlaylistSongs } from './qqMusicPlaylistSongsCache'
 import CookieManager from '@react-native-cookies/cookies'
-import { parseQQMusicMembership, readQQMusicMembership, resetQQMusicMembership } from '@/utils/qqMusicMembership'
+import { parseQQMusicMembership, refreshQQMusicMembership, resetQQMusicMembership, type QQMusicMembershipTrigger } from '@/utils/qqMusicMembership'
 import {
   QQ_APP_USER_AGENT,
   QQ_USER_AGENT,
@@ -595,12 +595,11 @@ export const getQQMusicSession = async(): Promise<QQMusicSession> => {
 }
 
 // 普通的会员查询失败不代表登录失效，不清 Cookie；取票仍有自己的续期/过期处理。
-export const getQQMusicPlaybackMembership = async(signal: AbortSignal): Promise<boolean | null> => {
-  throwIfAborted(signal)
-  if (pendingSessionChanges) return null
-  return withAbort(readQQMusicMembership(async sharedSignal => {
-    const session = await getQQMusicSession()
-    throwIfAborted(sharedSignal)
+export const refreshQQMusicPlaybackMembership = async(trigger: QQMusicMembershipTrigger, currentSession?: QQMusicSession): Promise<boolean | null> => {
+  if (pendingSessionChanges || (currentSession && !isQQMusicSessionCurrent(currentSession))) return null
+  return refreshQQMusicMembership(trigger, async signal => {
+    const session = currentSession ?? await getQQMusicSession()
+    throwIfAborted(signal)
     const cookies = parseQQMusicCookie(session.cookie)
     const account = readUin(cookies)
     if (!account || !readMusicKey(cookies) || !isQQMusicSessionCurrent(session)) return { account: '', membership: null, reason: 'no_session' }
@@ -609,11 +608,21 @@ export const getQQMusicPlaybackMembership = async(signal: AbortSignal): Promise<
         method: 'post',
         timeout: 4000,
         body: { comm: buildAuthComm(cookies), membership: { module: 'VipLogin.VipLoginInter', method: 'vip_login_base', param: {} } },
-      }, false, sharedSignal)
+      }, false, signal)
       const membership = parseQQMusicMembership(body)
       return { account, membership, reason: membership ? undefined : 'invalid_response' }
     } catch { return { account, membership: null, reason: 'request_failed' } }
-  }), signal)
+  })
+}
+
+let playbackMembershipInitialized = false
+export const initQQMusicPlaybackMembership = () => {
+  if (playbackMembershipInitialized) return
+  playbackMembershipInitialized = true
+  global.app_event.on('qqMusicAccountUpdated', user => {
+    if (user) void refreshQQMusicPlaybackMembership('account')
+  })
+  void refreshQQMusicPlaybackMembership('startup')
 }
 
 /** 更新当前会话的歌单缓存；读改写和退出清理串行，过期结果也不广播给界面。 */

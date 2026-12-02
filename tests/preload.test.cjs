@@ -28,7 +28,6 @@ const load = (file, mocks = {}, globals = {}) => {
       if (name === '@/utils/playbackLog' && !Object.hasOwn(mocks, name)) return require('./helpers/playback-log.cjs')
       if (name === '@/core/musicUrlValidation' && !Object.hasOwn(mocks, name)) return shared('src/core/musicUrlValidation.ts', { '@/utils/nativeModules/remoteAudio': {} })
       if (name === '@/utils/qqMusicMembership' && !Object.hasOwn(mocks, name)) return require('./helpers/load.cjs').load('src/utils/qqMusicMembership.ts')
-      if (name === '@/core/qqMusic' && file.startsWith('src/core/music/') && !Object.hasOwn(mocks, name)) return { getQQMusicPlaybackMembership: async() => null }
       assert.ok(Object.hasOwn(mocks, name), `Unexpected import ${name} in ${file}`)
       return mocks[name]
     },
@@ -226,13 +225,14 @@ test('a lower-quality account result advances to the selected source for downloa
   assert.equal(source.calls.length, 1)
 })
 
-const preloadHarness = ({ local = false, resolveGate, cacheHeadGate, nativeAvailable = true, cacheWritable = true } = {}) => {
+const preloadHarness = ({ local = false, resolveGate, cacheHeadGate, nativeAvailable = true, cacheWritable = true, membership = load('src/utils/qqMusicMembership.ts') } = {}) => {
   const setting = settings()
   const resolutions = []; const cacheCalls = []; const cancelledCache = []; const failed = new Set()
   const background = []
   let cancelledResolve = 0
   let nextUrl = local ? 'content://local/song' : 'https://audio.test/one'
   const api = load('src/core/player/preload.ts', {
+    '@/utils/qqMusicMembership': membership,
     '@/store/setting/state': { default: { setting } },
     '@/utils/apiSourceOrder': order,
     '@/utils/message': message,
@@ -272,6 +272,21 @@ const preloadHarness = ({ local = false, resolveGate, cacheHeadGate, nativeAvail
     setUrl: url => { nextUrl = url },
   }
 }
+
+test('a manual membership refresh that changes the limit invalidates a prepared URL', async() => {
+  const membership = load('src/utils/qqMusicMembership.ts')
+  const h = preloadHarness({ membership })
+  const music = song('one')
+  await h.api.preloadMusic(music)
+  assert.equal(h.api.hasPreloadMusic(music), true)
+
+  await membership.refreshQQMusicMembership('manual', async() => ({ account: 'A', membership: { vip: false, until: Infinity } }))
+  assert.equal(h.api.hasPreloadMusic(music), false)
+  assert.equal(h.api.takePreloadedMusicUrl(music, () => {}), null)
+  await h.api.preloadMusic(music)
+  assert.equal(h.resolutions.length, 2)
+  h.api.cancelPreload()
+})
 
 test('preloading reads audio bytes and foreground playback takes over the same URL and cache', async() => {
   const h = preloadHarness()

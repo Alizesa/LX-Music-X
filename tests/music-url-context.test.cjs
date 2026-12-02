@@ -7,13 +7,16 @@ const constants = load('src/config/constant.ts')
 const message = load('src/utils/message.ts')
 const song = { id: 'tx_song', source: 'tx', name: 'Song', singer: 'Singer', interval: '03:00', meta: { _qualitys: { '128k': {}, '320k': {}, flac: {} } } }
 
-const harness = ({ request = async(id, music, quality) => ({ url: `https://audio.test/${id}`, type: quality }), account = async() => null, cacheWriteGate } = {}) => {
+const harness = ({ request = async(id, music, quality) => ({ url: `https://audio.test/${id}`, type: quality }), account = async() => null, cacheWriteGate, membershipApi } = {}) => {
   const values = new Map(); const requests = []; const accountRequests = []
-  const membership = { vip: null, checks: 0 }
-  const service = { getQQMusicPlaybackMembership: async() => { membership.checks++; return membership.vip } }
+  const membership = { vip: null, reads: 0 }
+  const membershipState = membershipApi ?? {
+    getCachedQQMusicPlaybackMembership: () => { membership.reads++; return membership.vip },
+    getQQMusicMembershipContext: () => String(membership.vip),
+  }
   const cacheContext = load('src/utils/musicUrlCache.ts', {
     './apiSourceOrder': order,
-    '@/utils/qqMusicMembership': { getQQMusicMembershipContext: () => String(membership.vip) },
+    '@/utils/qqMusicMembership': membershipState,
   })
   const setting = {
     'common.apiSource': 'user_api_A',
@@ -57,7 +60,7 @@ const harness = ({ request = async(id, music, quality) => ({ url: `https://audio
   }, { global: appGlobal })
   const pipeline = load('src/core/music/utils.ts', {
     '@/utils/musicUrlCache': cacheContext,
-    '@/core/qqMusic': service,
+    '@/utils/qqMusicMembership': membershipState,
     '@/utils/musicSdk': {},
     '@/utils/data': data,
     '@/utils': {},
@@ -72,7 +75,6 @@ const harness = ({ request = async(id, music, quality) => ({ url: `https://audio
   }, { global: appGlobal })
   const online = load('src/core/music/online.ts', {
     '@/utils/musicUrlCache': cacheContext,
-    '@/core/qqMusic': service,
     '@/utils/data': data,
     '@/core/list': {},
     '@/store/setting/state': { default: { setting } },
@@ -320,15 +322,44 @@ test('a cache write failure does not reject a playable URL or leave an unhandled
   assert.equal(h.values.size, 0)
 })
 
-test('unknown status does not cap QQ playback, and neither scripts, downloads nor standard playback need a VIP query', async() => {
+test('unknown status does not cap QQ playback, and neither scripts, downloads nor standard playback read the VIP policy', async() => {
   const h = harness({ account: async(music, quality) => ({ url: 'https://audio.test/account-' + quality, quality }) })
   h.setting['player.playQuality'] = 'flac'
-  await h.resolve(); assert.equal(h.membership.checks, 0)
+  await h.resolve(); assert.equal(h.membership.reads, 0)
   h.setting['player.urlSource'] = 'account'
   assert.equal(await h.resolve(), 'https://audio.test/account-flac')
-  assert.ok(h.membership.checks > 0)
-  h.membership.vip = false; const count = h.membership.checks
+  assert.equal(h.membership.reads, 1)
+  h.membership.vip = false; const count = h.membership.reads
   await h.resolveDownload({ quality: 'flac', isRefresh: true }); assert.equal(h.accountRequests.at(-1)[1], 'flac')
   h.setting['player.playQuality'] = '128k'; await h.resolve()
-  assert.equal(h.membership.checks, count)
+  assert.equal(h.membership.reads, count)
+})
+
+test('slow startup membership does not delay playback; subsequent playback uses the new limit instead of the old URL', async() => {
+  const gate = deferred()
+  const membershipApi = load('src/utils/qqMusicMembership.ts')
+  const startup = membershipApi.refreshQQMusicMembership('startup', () => gate.promise)
+  const h = harness({ membershipApi, account: async(music, quality) => ({ url: 'https://audio.test/account-' + quality, quality }) })
+  Object.assign(h.setting, { 'player.urlSource': 'account', 'player.playQuality': '320k' })
+  assert.equal(await h.resolve(), 'https://audio.test/account-320k')
+  gate.resolve({ account: 'A', membership: { vip: false, until: Infinity } })
+  assert.equal(await startup, false)
+  assert.equal(await h.resolve(), 'https://audio.test/account-128k')
+  assert.equal(await h.resolve(), 'https://audio.test/account-128k')
+  assert.equal(h.accountRequests.length, 2)
+})
+
+test('a known membership result lets source-first cache its account fallback on the first playback', async() => {
+  const membershipApi = load('src/utils/qqMusicMembership.ts')
+  await membershipApi.refreshQQMusicMembership('startup', async() => ({ account: 'A', membership: { vip: false, until: Infinity } }))
+  const accountUrl = 'https://audio.test/account-128k'
+  const h = harness({
+    membershipApi,
+    request: async() => { throw new Error('script unavailable') },
+    account: async(music, quality) => ({ url: accountUrl, quality }),
+  })
+  h.setting['player.playQuality'] = '320k'
+  assert.equal(await h.resolve(), accountUrl)
+  assert.equal(await h.resolve(), accountUrl)
+  assert.equal(h.accountRequests.length, 1)
 })

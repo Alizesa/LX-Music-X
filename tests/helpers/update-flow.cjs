@@ -125,6 +125,7 @@ const createUpdateApp = ({ server, installed = { version: '1.9.2', versionCode: 
     '@/store/common/action': { default: { setFontSize() {} } },
     '@/store/setting/state': { default: settingState },
     '@/core/version': core,
+    '@/core/qqMusic': { initQQMusicPlaybackMembership() {} },
     '@/utils/bootLog': { bootLog() {} },
     '@/utils/tools': { cheatTip: async() => {} },
     './playbackLog': { default() {} },

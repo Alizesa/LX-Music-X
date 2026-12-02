@@ -6,7 +6,7 @@ const { hookHost, jsx, elements } = require('./helpers/react.cjs')
 
 const playlists = id => [{ id: 'liked', name: 'Liked', liked: true, trackCount: 1 }, { id, name: id }]
 const harness = async(initial = playlists('initial')) => {
-  const host = hookHost(); const frame = host.frame(); const events = new EventEmitter(); const requests = []
+  const host = hookHost(); const frame = host.frame(); const events = new EventEmitter(); const requests = []; const membershipRefreshes = []
   let session = { cookie: 'same-account', generation: 1, user: { uin: '42', nickname: 'User', avatar: 'https://avatar.test/u.png' } }
   let cache = initial; let likedRefreshes = 0; let cacheWrites = 0; let sessionCurrent = true
   let nextSessionGate; let cacheGate
@@ -32,6 +32,9 @@ const harness = async(initial = playlists('initial')) => {
     '@/core/qqMusic': {
       getQQMusicSession: async() => { const gate = nextSessionGate; nextSessionGate = null; if (gate) await gate.promise; return session },
       isQQMusicSessionCurrent: owner => owner === session && sessionCurrent,
+      refreshQQMusicPlaybackMembership: (trigger, owner) => {
+        const gate = deferred(); membershipRefreshes.push({ trigger, owner, gate }); return gate.promise
+      },
       filterVisiblePlaylists: value => value,
       getQQMusicPlaylists: async() => { const gate = deferred(); requests.push(gate); return gate.promise },
       updateQQMusicPlaylistsCache: async(owner, update) => {
@@ -57,6 +60,7 @@ const harness = async(initial = playlists('initial')) => {
   render(); await settle()
   return {
     requests,
+    membershipRefreshes,
     frame,
     events,
     toasts,
@@ -190,6 +194,7 @@ test('hiding during the session read prevents provider work from starting', asyn
   if (started) h.requests[0].resolve(playlists('late'))
   await request
   assert.equal(started, 0)
+  assert.equal(h.membershipRefreshes.length, 0)
   h.unmount()
 })
 
@@ -219,15 +224,21 @@ test('automatic playlist recovery cannot write a result after its page is hidden
   h.unmount()
 })
 
-test('a visible refresh coalesces duplicate gestures and commits its current result once', async() => {
-  const h = await harness(); const request = h.refresh(); await h.refresh(); await flush()
+test('mounting does not refresh membership; a manual pull refreshes it in parallel only once', async() => {
+  const h = await harness()
+  assert.equal(h.membershipRefreshes.length, 0)
+  const request = h.refresh(); await h.refresh(); await flush()
   assert.equal(h.requests.length, 1)
+  assert.equal(h.membershipRefreshes.length, 1)
+  assert.equal(h.membershipRefreshes[0].trigger, 'manual')
+  assert.equal(h.membershipRefreshes[0].owner.cookie, 'same-account')
   h.requests[0].resolve(playlists('fresh')); await request; await h.settle()
   assert.deepEqual(h.ids(), ['fresh'])
   assert.deepEqual(h.cachedIds(), ['liked', 'fresh'])
   assert.equal(h.writes(), 1)
   assert.equal(h.likedRefreshes(), 1)
   assert.equal(h.refreshing(), false)
+  h.membershipRefreshes[0].gate.resolve(true)
   h.unmount()
 })
 

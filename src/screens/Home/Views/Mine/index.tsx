@@ -11,7 +11,7 @@ import { useDownloadCount } from '@/store/download/hook'
 import { useTabletLayout } from '@/utils/hooks'
 import { createStyle, toast } from '@/utils/tools'
 import { scaleSizeW } from '@/utils/pixelRatio'
-import { clearQQMusicSession, filterVisiblePlaylists, getQQMusicPlaylists, getQQMusicSession, getQQMusicUserInfo, isQQMusicSessionCurrent, updateQQMusicPlaylistsCache, type QQMusicSession } from '@/core/qqMusic'
+import { clearQQMusicSession, filterVisiblePlaylists, getQQMusicPlaylists, getQQMusicSession, getQQMusicUserInfo, isQQMusicSessionCurrent, refreshQQMusicPlaybackMembership, updateQQMusicPlaylistsCache, type QQMusicSession } from '@/core/qqMusic'
 import { deleteQQMusicPlaylist, ensureQQMusicLikedCount, getQQMusicLikedCount, refreshQQMusicLikedSongs } from '@/core/qqMusicFavorite'
 import { isQQMusicFallbackAvatar, isQQMusicFallbackNickname } from '@/core/qqMusicProfile'
 import { getLocalMusicCount } from '@/utils/localMatchIndex'
@@ -310,6 +310,8 @@ export default ({ active: pageActive = true }: { active?: boolean } = {}) => {
     try {
       session = await getQQMusicSession()
       if (!session.cookie || !current()) return
+      // 和歌单刷新并行；结果属于账号，不因离开本页而丢弃。
+      void refreshQQMusicPlaybackMembership('manual', session)
       const list = await getQQMusicPlaylists(session.cookie, { requireAll: true })
       if (!current()) return
       if (!await updateQQMusicPlaylistsCache(session, () => current() ? list : null) || !current()) return

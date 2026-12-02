@@ -11,7 +11,7 @@ import { isRequestCancelled, requestMsg } from '@/utils/message'
 import BackgroundTimer from 'react-native-background-timer'
 import { apis } from '@/utils/musicSdk/api-source'
 import { discardRedirectedAudioProbe } from '@/core/musicUrlValidation'
-import { getQQMusicPlaybackMembership } from '@/core/qqMusic'
+import { getCachedQQMusicPlaybackMembership } from '@/utils/qqMusicMembership'
 import { getQQMusicUrlByAccount } from '@/core/qqMusicUrl'
 import { QQ_LYRIC_CACHE_VERSION } from '@/config/constant'
 import { getEnabledMusicSourceIds, getMusicUrlByPriority, isMusicUrlFailed, markMusicUrlFailed, prepareMusicUrl, type MusicUrlRequestOptions, type OnlineMusicUrl, type ValidateMusicUrl } from './sourcePriority'
@@ -396,14 +396,8 @@ export const handleGetOnlineMusicUrl = async({ musicInfo, quality, onToggleSourc
     if (musicInfo.source != 'tx') return null
     const startedAt = Date.now()
     try {
-      // 只在账号链实际需要高档播放时查会员。下载显式选档，不受此限制。
-      let accountQuality = targetQuality
-      if (quality == null && targetQuality !== '128k') {
-        const controller = new AbortController()
-        registerCancel(() => { controller.abort() })
-        if (await getQQMusicPlaybackMembership(controller.signal) === false) accountQuality = '128k'
-        assertActive()
-      }
+      // 播放不等会员接口。下载显式选档，不受此限制。
+      const accountQuality = quality == null && targetQuality !== '128k' && getCachedQQMusicPlaybackMembership() === false ? '128k' : targetQuality
       playbackLog('url.account_start', () => ({ ...trace, requestedQuality: targetQuality, quality: accountQuality }))
       const byAccount = await getQQMusicUrlByAccount(musicInfo, accountQuality, accountQuality, {
         isRefresh,

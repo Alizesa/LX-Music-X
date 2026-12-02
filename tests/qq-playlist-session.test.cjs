@@ -3,6 +3,7 @@ const fs = require('node:fs')
 const path = require('node:path')
 const vm = require('node:vm')
 const { test } = require('node:test')
+const { EventEmitter } = require('node:events')
 const ts = require('typescript')
 
 const copy = value => value == null ? value : JSON.parse(JSON.stringify(value))
@@ -73,7 +74,9 @@ const harness = ({
   const notices = []
   const writes = []
   let notifications = 0
-  const appGlobal = { app_event: { qqMusicPlaylistsUpdated: () => { notifications++ } } }
+  const events = new EventEmitter()
+  events.qqMusicPlaylistsUpdated = () => { notifications++ }
+  const appGlobal = { app_event: events }
   const data = load('src/utils/data.ts', {
     '@/config/constant': constants,
     './legacyList': {},
@@ -154,6 +157,7 @@ const harness = ({
   }, appGlobal)
   return {
     account,
+    events,
     data,
     favorite,
     notices,
@@ -525,7 +529,7 @@ for (const operation of ['rename', 'delete']) {
   })
 }
 
-test('membership lookup uses the logged-in QQ account and coalesces callers without making cancellation global', async() => {
+test('startup queries membership once, shares in-flight work, and a later manual refresh queries again', async() => {
   const request = gate(); const options = []
   const h = harness({
     membership: async(o, url) => {
@@ -533,25 +537,52 @@ test('membership lookup uses the logged-in QQ account and coalesces callers with
       return { code: 0, membership: { code: 0, data: { identity: { vip: 1 } } } }
     },
   })
-  const a = new AbortController(); const b = new AbortController()
-  const first = h.account.getQQMusicPlaybackMembership(a.signal)
-  const second = h.account.getQQMusicPlaybackMembership(b.signal)
-  await request.entered; a.abort(); await assert.rejects(first)
-  request.release(); assert.equal(await second, true)
-  assert.equal(await h.account.getQQMusicPlaybackMembership(b.signal), true)
+  assert.equal(h.account.initQQMusicPlaybackMembership(), undefined)
+  h.account.initQQMusicPlaybackMembership()
+  assert.equal(h.events.listenerCount('qqMusicAccountUpdated'), 1)
+  await request.entered
+  const session = await h.account.getQQMusicSession()
+  const manual = h.account.refreshQQMusicPlaybackMembership('manual', session)
+  request.release(); assert.equal(await manual, true)
   assert.equal(options.length, 1); const o = options[0]
   assert.equal(o.body.membership.module, 'VipLogin.VipLoginInter'); assert.equal(o.body.membership.method, 'vip_login_base')
   assert.equal(Object.keys(o.body.membership.param).length, 0)
   assert.equal(o.body.comm.uin, '111'); assert.equal(o.body.comm.authst, 'Q_KEY_A'); assert.equal(o.headers.Cookie, cookieA)
   assert.ok(o.timeout > 0 && o.timeout <= 5000)
+  assert.equal(await h.account.refreshQQMusicPlaybackMembership('manual', session), true)
+  assert.equal(options.length, 2)
+})
+
+test('a login change refreshes membership for the new account and rejects a stale manual refresh', async() => {
+  const second = gate(); const accounts = []
+  const h = harness({
+    membership: async({ body }) => {
+      accounts.push(body.comm.uin)
+      if (body.comm.uin === '222') await second.wait()
+      return { code: 0, membership: { code: 0, data: { identity: { vip: body.comm.uin === '222' ? 0 : 1 } } } }
+    },
+  })
+  h.account.initQQMusicPlaybackMembership(); await flush()
+  assert.deepEqual(accounts, ['111'])
+  const oldSession = await h.account.getQQMusicSession()
+  const user = await h.account.saveQQMusicSession(cookieB)
+  h.events.emit('qqMusicAccountUpdated', user)
+  await second.entered
+  assert.equal(await h.account.refreshQQMusicPlaybackMembership('manual', oldSession), null)
+  const joined = h.account.refreshQQMusicPlaybackMembership('manual')
+  second.release(); assert.equal(await joined, false)
+  await h.account.clearQQMusicSession()
+  h.events.emit('qqMusicAccountUpdated', null); await flush()
+  assert.deepEqual(accounts, ['111', '222'])
 })
 
 test('membership errors do not log out the account, and a logged-out session does not contact the membership API', async() => {
-  let requests = 0; const signal = new AbortController().signal
+  let requests = 0
   const h = harness({ membership: async() => { requests++; return { code: 1000 } } })
-  assert.equal(await h.account.getQQMusicPlaybackMembership(signal), null)
+  assert.equal(await h.account.refreshQQMusicPlaybackMembership('manual'), null)
   assert.equal((await h.account.getQQMusicSession()).user.uin, '111')
   await h.account.clearQQMusicSession()
-  assert.equal(await h.account.getQQMusicPlaybackMembership(signal), null)
+  h.account.initQQMusicPlaybackMembership(); await flush()
+  assert.equal(await h.account.refreshQQMusicPlaybackMembership('manual'), null)
   assert.equal(requests, 1)
 })

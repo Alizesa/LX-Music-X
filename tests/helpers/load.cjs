@@ -39,7 +39,6 @@ const load = (file, mocks = {}, globals = {}) => {
       if (name === '@/utils/listPage' && !Object.hasOwn(mocks, name)) return load('src/utils/listPage.ts')
       if ((name === '@/utils/temporaryPaths' || name === './temporaryPaths') && !Object.hasOwn(mocks, name)) return load('src/utils/temporaryPaths.ts', { 'react-native': { NativeModules: {}, ...mocks['react-native'] } })
       if (name === '@/utils/qqMusicMembership' && !Object.hasOwn(mocks, name)) return load('src/utils/qqMusicMembership.ts')
-      if (name === '@/core/qqMusic' && file.startsWith('src/core/music/') && !Object.hasOwn(mocks, name)) return { getQQMusicPlaybackMembership: async() => null }
       assert.ok(Object.hasOwn(mocks, name), `Unexpected import: ${file}: ${name}`)
       return mocks[name]
     },

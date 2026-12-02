@@ -73,7 +73,7 @@ const harness = ({
     saveMusicUrl: async(music, quality, url, context, actualQuality = quality) => { writes.push({ music, quality, url, actualQuality }); cache.set(`${music.id}:${quality}`, url) },
   }
   const pipeline = load('src/core/music/utils.ts', {
-    '@/core/qqMusic': { getQQMusicPlaybackMembership: async() => false },
+    '@/utils/qqMusicMembership': { getCachedQQMusicPlaybackMembership: () => false },
     '@/utils/musicUrlCache': load('src/utils/musicUrlCache.ts', { './apiSourceOrder': load('src/utils/apiSourceOrder.ts') }),
     '@/utils/musicSdk': { findMusic: async() => otherSources },
     '@/utils/data': data,
@@ -88,7 +88,6 @@ const harness = ({
     './sourcePriority': priority,
   }, { global: { i18n: { t: key => key }, lx: { apiInitPromise: [Promise.resolve(true)] } } })
   const online = load('src/core/music/online.ts', {
-    '@/core/qqMusic': { getQQMusicPlaybackMembership: async() => false },
     '@/utils/musicUrlCache': load('src/utils/musicUrlCache.ts', { './apiSourceOrder': load('src/utils/apiSourceOrder.ts') }),
     '@/utils/data': data,
     '@/core/list': {},

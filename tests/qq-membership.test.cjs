@@ -8,7 +8,7 @@ const setup = () => {
   let now = start
   const logs = []
   const api = load('src/utils/qqMusicMembership.ts', {
-    '@/utils/playbackLog': { playbackLogState: (event, key, fields) => { logs.push({ event, data: fields() }) } },
+    '@/utils/playbackLog': { playbackLog: (event, fields) => { logs.push({ event, data: fields() }) } },
   }, { Date: class extends Date { static now() { return now } } })
   return { api, logs, advance: ms => { now += ms } }
 }
@@ -24,7 +24,8 @@ test('all known QQ music membership flags honor Shanghai end dates, including th
       assert.equal(api.parseQQMusicMembership(response, start + 30000).vip, false)
     }
   }
-  assert.equal(api.parseQQMusicMembership(body({ vip: 1 })).until, start + 300000)
+  assert.equal(api.parseQQMusicMembership(body({ vip: 1 })).until, Infinity)
+  assert.equal(api.parseQQMusicMembership(body({ vip: 1, overdate: start + 3600000 })).until, start + 3600000)
   assert.equal(api.parseQQMusicMembership(body({ vip: '0' })).vip, false)
 })
 
@@ -37,35 +38,60 @@ test('errors, missing data and ambiguous fields are unknown rather than confirme
   }
 })
 
-test('parallel foreground and preload lookups share one result, cache expires, and diagnostics omit all credentials', async() => {
+test('startup and manual refresh share only in-flight work, and playback can read without probing', async() => {
   const { api, logs, advance } = setup(); const gate = deferred(); let calls = 0
   const read = async() => { calls++; return gate.promise }
   const preloadKey = api.getQQMusicPlaybackRevision()
-  const a = api.readQQMusicMembership(read); const b = api.readQQMusicMembership(read)
-  gate.resolve({ account: 'private-account-id', membership: api.parseQQMusicMembership(body({ vip: 1, overdate: '2026-11-30' })) })
-  assert.deepEqual(await Promise.all([a, b]), [true, true]); assert.equal(await api.readQQMusicMembership(read), true)
+  const a = api.refreshQQMusicMembership('startup', read); const b = api.refreshQQMusicMembership('manual', read)
+  assert.equal(api.getCachedQQMusicPlaybackMembership(), null)
+  gate.resolve({ account: 'private-account-id', membership: api.parseQQMusicMembership(body({ vip: 1 })) })
+  assert.deepEqual(await Promise.all([a, b]), [true, true])
+  assert.equal(api.getCachedQQMusicPlaybackMembership(), true)
   assert.equal(api.getQQMusicPlaybackRevision(), preloadKey)
-  assert.equal(calls, 1); assert.equal(logs[0].event, 'qq.membership'); assert.equal(logs[0].data.status, 'vip'); assert.equal(logs[1].data.source, 'cache')
+  assert.equal(calls, 1); assert.equal(logs[0].event, 'qq.membership'); assert.equal(logs[0].data.status, 'vip')
+  assert.equal(await api.refreshQQMusicMembership('manual', async() => {
+    calls++; return { account: 'private-account-id', membership: api.parseQQMusicMembership(body({ vip: 0 })) }
+  }), false)
+  assert.notEqual(api.getQQMusicPlaybackRevision(), preloadKey)
+  advance(3_600_000)
+  assert.equal(api.getCachedQQMusicPlaybackMembership(), false)
+  assert.equal(calls, 2)
+  assert.deepEqual(logs.map(({ data }) => data.trigger), ['startup', 'manual'])
   assert.ok(!JSON.stringify(logs).includes('private-account-id'))
-  const old = api.getQQMusicMembershipContext(); advance(30000)
-  const refreshedKey = api.getQQMusicPlaybackRevision()
-  assert.notEqual(refreshedKey, preloadKey)
-  assert.notEqual(api.getQQMusicMembershipContext(), old)
-  const failure = async() => { calls++; throw new Error('private-ticket') }
-  assert.equal(await api.readQQMusicMembership(failure), null); assert.equal(await api.readQQMusicMembership(failure), null)
-  assert.equal(api.getQQMusicPlaybackRevision(), refreshedKey)
-  assert.equal(calls, 2); assert.equal(logs.at(-1).data.status, 'unknown'); assert.ok(!JSON.stringify(logs).includes('private-ticket'))
-  advance(30000)
-  assert.equal(await api.readQQMusicMembership(async() => ({ account: 'another', membership: api.parseQQMusicMembership(body({ vip: 0 })) })), false)
-  assert.equal(logs.at(-1).data.status, 'non_vip')
+})
+
+test('actual membership expiry becomes unknown without a timer or a network lookup', async() => {
+  const { api, logs, advance } = setup()
+  await api.refreshQQMusicMembership('startup', async() => ({
+    account: 'fixture', membership: api.parseQQMusicMembership(body({ vip: 1, overdate: '2026-11-30' })),
+  }))
+  const activeKey = api.getQQMusicPlaybackRevision(); const activeContext = api.getQQMusicMembershipContext()
+  advance(30_000)
+  assert.equal(api.getCachedQQMusicPlaybackMembership(), null)
+  assert.notEqual(api.getQQMusicPlaybackRevision(), activeKey)
+  assert.notEqual(api.getQQMusicMembershipContext(), activeContext)
+  assert.equal(logs.length, 1)
+})
+
+test('a failed manual refresh preserves a confirmed status for the same login, but logout clears it', async() => {
+  const { api, logs } = setup()
+  await api.refreshQQMusicMembership('startup', async() => ({ account: 'fixture', membership: { vip: false, until: Infinity } }))
+  const key = api.getQQMusicPlaybackRevision(); const context = api.getQQMusicMembershipContext()
+  assert.equal(await api.refreshQQMusicMembership('manual', async() => { throw new Error('private-ticket') }), false)
+  assert.equal(api.getQQMusicPlaybackRevision(), key)
+  assert.equal(api.getQQMusicMembershipContext(), context)
+  assert.equal(logs.at(-1).data.reason, 'request_failed'); assert.ok(!JSON.stringify(logs).includes('private-ticket'))
+  assert.equal(await api.refreshQQMusicMembership('manual', async() => ({ account: '', membership: null, reason: 'no_session' })), null)
+  assert.equal(api.getCachedQQMusicPlaybackMembership(), null)
+  assert.notEqual(api.getQQMusicPlaybackRevision(), key)
 })
 
 test('a late membership result from before a session switch cannot change the new account state or logs', async() => {
   const { api, logs } = setup(); const gate = deferred(); let signal
-  const old = api.readQQMusicMembership(async s => { signal = s; return gate.promise })
+  const old = api.refreshQQMusicMembership('startup', async s => { signal = s; return gate.promise })
   api.resetQQMusicMembership(); assert.equal(signal.aborted, true)
   const current = () => ({ account: 'B', membership: api.parseQQMusicMembership(body({ vip: 0 })) })
-  assert.equal(await api.readQQMusicMembership(async() => current()), false)
+  assert.equal(await api.refreshQQMusicMembership('account', async() => current()), false)
   const key = api.getQQMusicMembershipContext()
   gate.resolve({ account: 'A', membership: api.parseQQMusicMembership(body({ vip: 1 })) }); assert.equal(await old, null)
   assert.equal(api.getQQMusicMembershipContext(), key); assert.deepEqual(logs.map(row => row.data.status), ['non_vip'])
