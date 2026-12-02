@@ -214,6 +214,46 @@ test('an account downgrade does not satisfy an explicit higher-quality download'
   assert.equal(h.accountRequests[1][3].allowQualityFallback, false)
 })
 
+for (const viaScript of [false, true]) {
+  test(`an account-priority download via ${viaScript ? 'a script fallback' : 'the account'} cannot seed a non-VIP playback URL`, async() => {
+    const h = harness({
+      account: async(music, quality) => viaScript && quality === '320k' ? null : { url: `https://audio.test/account-${quality}`, quality },
+      request: async(id, music, quality) => ({ url: `https://audio.test/script-${quality}`, type: quality }),
+    })
+    h.membership.vip = false
+    Object.assign(h.setting, { 'player.playQuality': '320k', 'player.urlSource': 'account' })
+    assert.equal(await h.resolveDownload({ quality: '320k', urlSourceOrder: 'accountFirst', isRefresh: true }), `https://audio.test/${viaScript ? 'script' : 'account'}-320k`)
+    assert.equal(await h.resolve(), 'https://audio.test/account-128k')
+    assert.equal(await h.resolve(), 'https://audio.test/account-128k')
+    assert.deepEqual(h.accountRequests.map(([, quality]) => quality), ['320k', '128k'])
+  })
+}
+
+test('an exact download leaves an existing playback mapping reusable, regardless of its source order', async() => {
+  const h = harness({ account: async(music, quality) => ({ url: `https://audio.test/account-${quality}`, quality }) })
+  h.membership.vip = false
+  Object.assign(h.setting, { 'player.playQuality': '320k', 'player.urlSource': 'account' })
+  assert.equal(await h.resolve(), 'https://audio.test/account-128k')
+  for (const urlSourceOrder of ['sourceOnly', 'accountFirst']) {
+    await h.resolveDownload({ quality: '320k', urlSourceOrder, isRefresh: true })
+    assert.equal(await h.resolve(), 'https://audio.test/account-128k')
+  }
+  assert.deepEqual(h.accountRequests.map(([, quality]) => quality), ['128k', '320k'])
+})
+
+test('playback ignores older link cache entries that could have been written by downloads', async() => {
+  const h = harness({ account: async(music, quality) => ({ url: `https://audio.test/account-${quality}`, quality }) })
+  h.membership.vip = false
+  Object.assign(h.setting, { 'player.playQuality': '320k', 'player.urlSource': 'account' })
+  const legacyContext = JSON.parse(h.cacheContext.getMusicUrlCacheContext(h.setting))
+  legacyContext[0] = 2
+  h.values.set(`${constants.storageDataPrefix.musicUrl}${song.id}_320k`, {
+    url: 'https://audio.test/old-exact-download', context: JSON.stringify(legacyContext), actualQuality: '320k',
+  })
+  assert.equal(await h.resolve(), 'https://audio.test/account-128k')
+  assert.deepEqual(h.accountRequests.map(([, quality]) => quality), ['128k'])
+})
+
 test('a non-VIP account failure preserves an explicit download tier for script fallback', async() => {
   for (const quality of ['320k', 'flac']) {
     const h = harness({ request: async(id, music, requested) => ({ url: 'https://audio.test/full-quality', type: requested }) })

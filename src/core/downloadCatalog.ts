@@ -2,6 +2,7 @@ import { throwIfAborted } from '@/utils/abort'
 import { waitForPromise } from '@/utils/abortable'
 import getQQMusicInfo from '@/utils/musicSdk/tx/musicInfo'
 import { playbackLog } from '@/utils/playbackLog'
+import { getMusicDurationMs } from './musicUrlValidation'
 
 interface CatalogInfo {
   qualitys: LX.Music.MusicQualityType[]
@@ -30,14 +31,18 @@ const fetchTask = async(task: CatalogTask) => {
   let value: CatalogInfo | null = null
   try {
     const info = await getQQMusicInfo(task.mid, { timeout: 5000, signal: task.controller.signal })
-    if (info && info.songmid === task.mid && info.types.length) {
-      value = { qualitys: info.types as LX.Music.MusicQualityType[], mediaMid: info.strMediaMid as string, interval: info.interval as string | null }
+    if (info && info.songmid === task.mid) {
+      const qualitys = info.types as LX.Music.MusicQualityType[]
+      const interval = getMusicDurationMs(info.interval) ? info.interval : null
+      if (qualitys.length || interval) value = { qualitys, mediaMid: info.strMediaMid as string, interval }
     }
   } catch {} finally {
     if (pending.get(task.mid) === task) {
       pending.delete(task.mid)
       cache.delete(task.mid)
-      cache.set(task.mid, { value, expires: Date.now() + (value ? CACHE_TTL : FAILURE_TTL) })
+      // 不完整的回包仍复用已有字段，但不给缺少的字段完整结果的缓存期限。
+      const ttl = value?.interval != null && value.qualitys.length > 0 ? CACHE_TTL : FAILURE_TTL
+      cache.set(task.mid, { value, expires: Date.now() + ttl })
       if (cache.size > CACHE_LIMIT) cache.delete(cache.keys().next().value!)
     }
     task.resolve(value)
@@ -98,22 +103,20 @@ export const prepareDownloadMusicInfo = async(musicInfo: LX.Music.MusicInfoOnlin
   const info = await readCatalog(songMid, signal)
   throwIfAborted(signal)
   playbackLog('download.catalog', () => ({ musicId: musicInfo.id, available: !!info, qualities: info?.qualitys.map(item => item.type) }))
-  if (!info) return musicInfo
+  if (!info || (!info.qualitys.length && getMusicDurationMs(musicInfo.interval))) return musicInfo
   const interval = info.interval ?? musicInfo.interval
-  if (musicInfo.meta.strMediaMid === info.mediaMid && musicInfo.interval === interval &&
-    musicInfo.meta.qualitys?.length === info.qualitys.length && Object.keys(musicInfo.meta._qualitys ?? {}).length === info.qualitys.length &&
+  const mediaMid = info.mediaMid === '' ? musicInfo.meta.strMediaMid : info.mediaMid
+  const sameQualities = !info.qualitys.length || (musicInfo.meta.qualitys?.length === info.qualitys.length &&
+    Object.keys(musicInfo.meta._qualitys ?? {}).length === info.qualitys.length &&
     info.qualitys.every(({ type, size }, index) => musicInfo.meta.qualitys[index].type === type &&
-      musicInfo.meta.qualitys[index].size === size && musicInfo.meta._qualitys?.[type]?.size === size)) return musicInfo
-  // 只更新本批下载的快照；不要改写播放器和歌单共用的歌曲对象。
-  const qualitys = info.qualitys.map(item => ({ ...item }))
-  return {
-    ...musicInfo,
-    interval,
-    meta: {
-      ...musicInfo.meta,
-      strMediaMid: info.mediaMid,
-      qualitys,
-      _qualitys: Object.fromEntries(qualitys.map(({ type, size }) => [type, { size }])),
-    },
+      musicInfo.meta.qualitys[index].size === size && musicInfo.meta._qualitys?.[type]?.size === size))
+  if (musicInfo.meta.strMediaMid === mediaMid && musicInfo.interval === interval && sameQualities) return musicInfo
+  // 详情只返回时长时，保留原有音质；补查不能清掉歌单已知的档位。
+  const meta = { ...musicInfo.meta, strMediaMid: mediaMid }
+  if (info.qualitys.length) {
+    const qualitys = info.qualitys.map(item => ({ ...item }))
+    meta.qualitys = qualitys
+    meta._qualitys = Object.fromEntries(qualitys.map(({ type, size }) => [type, { size }]))
   }
+  return { ...musicInfo, interval, meta }
 }

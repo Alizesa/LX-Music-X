@@ -76,7 +76,8 @@ export const getMusicUrl = async({ musicInfo, quality, isRefresh, allowToggleSou
   return handleGetOnlineMusicUrl({ musicInfo, quality, onToggleSource, isRefresh, allowToggleSource, urlSourceOrder, onCancel: registerCancel, validateUrl, rejectedUrls, cacheContext, trace, expectedMusicInfo }).then(({ url, sourceUrl = url, quality: actualQuality, musicInfo: targetMusicInfo, isFromCache }) => {
     assertActive()
     playbackLog('url.resolved', () => ({ ...trace, musicId: musicInfo.id, actualMusicId: targetMusicInfo.id, quality: actualQuality, url, isFromCache }))
-    if (cacheContext !== getMusicUrlCacheContext(settingState.setting, urlSourceOrder)) return url
+    // 显式选档的下载不受 VIP 播放限质，不能写入或覆盖播放链接缓存。
+    if (quality != null || cacheContext !== getMusicUrlCacheContext(settingState.setting, urlSourceOrder)) return url
     if (targetMusicInfo.id != musicInfo.id && !isFromCache) void saveMusicUrl(targetMusicInfo, actualQuality, sourceUrl, cacheContext).catch(() => {})
     void saveMusicUrl(musicInfo, actualQuality, sourceUrl, cacheContext).catch(() => {})
     // 记住这一档播放请求实际选中的降档结果，复播不再重复账号取票/脚本请求。

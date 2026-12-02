@@ -2,10 +2,10 @@ const assert = require('node:assert/strict')
 const { test } = require('node:test')
 const { load, deferred, flush } = require('./helpers/load.cjs')
 const { createHarness, song, task } = require('./helpers/download-cleanup-runtime.cjs')
-const { getDownloadQuality } = load('src/core/downloadQuality.ts')
+const { getAvailableDownloadQualities, getDownloadQuality } = load('src/core/downloadQuality.ts')
 const track = (qualities = ['128k', '320k', 'flac']) => {
   const music = song('bounded')
-  music.meta._qualitys = Object.fromEntries(qualities.map(quality => [quality, { size: '' }]))
+  music.meta._qualitys = Object.fromEntries(qualities.map(quality => [quality, { size: quality === '128k' ? '4 MiB' : '' }]))
   return music
 }
 const aac = { readable: true, durationMs: 180000, mime: 'audio/mp4a-latm', headerKind: 'mp4', contentLength: 2200000, bitRate: 96000 }
@@ -33,6 +33,16 @@ test('legacy zero-sized phantom tiers do not raise the download ceiling', () => 
   music.meta._qualitys.flac.size = 'NaN undefined'
   music.meta._qualitys.flac24bit.size = 'Infinity MiB'
   assert.equal(getDownloadQuality(music, 'flac24bit'), '128k')
+})
+
+test('a legacy standard-only QQ placeholder is not evidence of a download ceiling', () => {
+  for (const size of ['', null]) {
+    const music = track(['128k'])
+    music.meta._qualitys['128k'].size = size
+    assert.deepEqual([...getAvailableDownloadQualities(music)], [])
+    assert.equal(getDownloadQuality(music, 'flac'), 'flac')
+    assert.equal(getDownloadQuality(music, '128k'), '128k')
+  }
 })
 
 test('catalog bounds QQ requests while other platforms keep their requested tiers', () => {

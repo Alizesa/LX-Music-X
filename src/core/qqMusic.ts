@@ -463,12 +463,15 @@ const rawSongToOldInfo = (raw: any) => {
   const _types: Record<string, any> = {}
   const qualitySizes: Array<[string, string]> = [['128k', 'size_128mp3'], ['320k', 'size_320mp3'], ['flac', 'size_flac'], ['flac24bit', 'size_hires']]
   for (const [type, key] of qualitySizes) {
-    if (Number(file?.[key] ?? 0) > 0) {
-      types.push({ type, size: '' })
-      _types[type] = { size: '' }
+    const bytes = Number(file?.[key] ?? 0)
+    if (Number.isFinite(bytes) && bytes > 0) {
+      const size = `${bytes} B`
+      types.push({ type, size })
+      _types[type] = { size }
     }
   }
   if (!types.length) {
+    // 播放仍可试标准档，但没有实测大小，不能据此限制下载音质。
     types.push({ type: '128k', size: '' })
     _types['128k'] = { size: '' }
   }

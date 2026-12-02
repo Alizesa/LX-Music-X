@@ -1,25 +1,30 @@
 // QQ's catalog bounds requests independently of any individual script's capabilities.
 export const DOWNLOAD_QUALITIES = ['flac24bit', 'flac', '320k', '128k'] as const
 
-const isAvailable = (info?: { size: string | number | null }): boolean => {
-  if (!info) return false
-  // Account playlist metadata can confirm availability without a formatted size.
-  if (info.size == null) return true
-  if (typeof info.size === 'number') return Number.isFinite(info.size) && info.size > 0
-  if (typeof info.size !== 'string') return false
-  if (info.size.trim() === '') return true
-  const size = Number.parseFloat(info.size)
-  return Number.isFinite(size) && size > 0
+const hasPositiveSize = (size: string | number | null | undefined): boolean => {
+  const value = typeof size === 'string' ? Number.parseFloat(size) : size
+  return typeof value === 'number' && Number.isFinite(value) && value > 0
 }
 
-const hasQuality = (musicInfo: LX.Music.MusicInfoOnline, quality: LX.Quality) =>
-  isAvailable(musicInfo.meta._qualitys?.[quality] ?? musicInfo.meta.qualitys?.find(item => item.type === quality))
+const isAvailable = (info?: { size: string | number | null }): boolean =>
+  info != null && (info.size == null || (typeof info.size === 'string' && info.size.trim() === '') || hasPositiveSize(info.size))
 
-export const getAvailableDownloadQualities = (musicInfo: LX.Music.MusicInfoOnline) =>
-  DOWNLOAD_QUALITIES.filter(quality => hasQuality(musicInfo, quality))
+const getQualityInfo = (musicInfo: LX.Music.MusicInfoOnline, quality: LX.Quality) =>
+  musicInfo.meta._qualitys?.[quality] ?? musicInfo.meta.qualitys?.find(item => item.type === quality)
 
-export const getHighestQQQuality = (musicInfo: LX.Music.MusicInfoOnline) =>
-  DOWNLOAD_QUALITIES.find(quality => hasQuality(musicInfo, quality))
+// 旧 QQ 歌单会在没有音质信息时填一个空大小的 128k，仅用于播放兜底。
+const isQQStandardPlaceholder = (musicInfo: LX.Music.MusicInfoOnline, highest: LX.Quality | undefined) =>
+  musicInfo.source === 'tx' && highest === '128k' && !hasPositiveSize(getQualityInfo(musicInfo, '128k')?.size)
+
+export const getAvailableDownloadQualities = (musicInfo: LX.Music.MusicInfoOnline) => {
+  const qualities = DOWNLOAD_QUALITIES.filter(quality => isAvailable(getQualityInfo(musicInfo, quality)))
+  return isQQStandardPlaceholder(musicInfo, qualities[0]) ? [] : qualities
+}
+
+export const getHighestQQQuality = (musicInfo: LX.Music.MusicInfoOnline) => {
+  const highest = DOWNLOAD_QUALITIES.find(quality => isAvailable(getQualityInfo(musicInfo, quality)))
+  return isQQStandardPlaceholder(musicInfo, highest) ? undefined : highest
+}
 
 export const getDownloadQuality = (musicInfo: LX.Music.MusicInfoOnline, requested: LX.Quality): LX.Quality => {
   if (musicInfo.source !== 'tx') return requested

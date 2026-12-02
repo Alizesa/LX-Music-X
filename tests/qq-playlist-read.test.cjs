@@ -45,6 +45,16 @@ const harness = ({ page, web, sdk, initial, beforeItem, beforeWrite, beforeDrop,
 }
 const response = (offset, total, prefix = '') => ({ code: 0, playlist: { code: 0, data: { total_song_num: total, songlist: Array.from({ length: Math.min(100, total - offset) }, (_, i) => ({ mid: prefix + (i + offset + 1), title: 'Fixture' })) } } })
 
+test('a QQ playlist preserves the confirmed standard size separately from its playback placeholder', async() => {
+  const body = response(0, 2)
+  body.playlist.data.songlist[0].file = { media_mid: 'media', size_128mp3: 2200000 }
+  const h = harness({ page: async() => body, convert: item => ({ ...item, id: item.songmid }) })
+  const [known, sparse] = await h.read()
+  assert.ok(Number.parseFloat(known._types['128k'].size) > 0)
+  assert.equal(known.types[0].size, known._types['128k'].size)
+  assert.equal(sparse._types['128k'].size, '')
+})
+
 test('six abandoned ordinary playlist reads cancel page two without paging or saving late results', async() => {
   const gate = deferred()
   const h = harness({ page: async offset => { if (offset) await gate.promise; return response(offset, 800) } })

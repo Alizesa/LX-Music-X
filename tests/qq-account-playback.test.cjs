@@ -508,6 +508,7 @@ test('account-wide timeout aborts a stuck ticket and permits source fallback', a
 })
 
 const onlineHarness = (h, apiReady = Promise.resolve(true), data = {}, failedUrls = new Set()) => {
+  const setting = { 'player.urlSource': 'account', 'player.playQuality': '128k' }
   let sourceCalls = 0
   const order = load('src/utils/apiSourceOrder.ts')
   const priority = load('src/core/music/sourcePriority.ts', {
@@ -548,7 +549,7 @@ const onlineHarness = (h, apiReady = Promise.resolve(true), data = {}, failedUrl
     '@/utils/data': data,
     '@/utils': { toOldMusicInfo: music => music },
     '@/utils/tools': {},
-    '@/store/setting/state': { default: { setting: { 'player.urlSource': 'account' } } },
+    '@/store/setting/state': { default: { setting } },
     '@/utils/message': message,
     '@/utils/musicSdk/api-source': {},
     '@/core/qqMusicUrl': { ...h.playback, getQQMusicUrlByAccount: h.resolve },
@@ -556,8 +557,9 @@ const onlineHarness = (h, apiReady = Promise.resolve(true), data = {}, failedUrl
   })
   return {
     pipeline,
+    setting,
     sourcePriority,
-    resolve: options => pipeline.handleGetOnlineMusicUrl({ musicInfo: song, quality: '128k', allowToggleSource: false, onToggleSource() {}, ...options }),
+    resolve: options => pipeline.handleGetOnlineMusicUrl({ musicInfo: song, allowToggleSource: false, onToggleSource() {}, ...options }),
     sourceCalls: () => sourceCalls,
   }
 }
@@ -638,7 +640,7 @@ const cachedOnlineHarness = (h, cachedUrl = cachedQQUrl) => {
     '@/utils/musicUrlCache': load('src/utils/musicUrlCache.ts', { './apiSourceOrder': load('src/utils/apiSourceOrder.ts') }),
     '@/utils/data': data,
     '@/core/list': {},
-    '@/store/setting/state': { default: { setting: { 'player.playQuality': '128k' } } },
+    '@/store/setting/state': { default: { setting: online.setting } },
     '@/utils/message': message,
     '@/core/qqMusicUrl': h.playback,
     '@/core/musicUrlValidation': h.playback,
@@ -649,7 +651,7 @@ const cachedOnlineHarness = (h, cachedUrl = cachedQQUrl) => {
     isMusicUrlFailed: online.sourcePriority.isMusicUrlFailed,
     writes,
     online,
-    resolve: options => api.getMusicUrl({ musicInfo: song, quality: '128k', isRefresh: false, allowToggleSource: false, ...options }),
+    resolve: options => api.getMusicUrl({ musicInfo: song, isRefresh: false, allowToggleSource: false, ...options }),
   }
 }
 

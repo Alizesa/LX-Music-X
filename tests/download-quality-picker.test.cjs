@@ -61,7 +61,12 @@ test('multi-select offers all tiers immediately, even with only one selected tra
 })
 
 test('an unavailable catalog falls back to song metadata, or offers an explicit choice when nothing is known', async() => {
-  for (const [track, expected] of [[song('known', { '320k': { size: '' } }), ['320 kbps']], [song('unknown'), all]]) {
+  for (const [track, expected] of [
+    [song('known', { '320k': { size: '' } }), ['320 kbps']],
+    [song('standard', { '128k': { size: '4 MiB' } }), ['128 kbps']],
+    [song('placeholder', { '128k': { size: '' } }), all],
+    [song('unknown'), all],
+  ]) {
     const h = picker(async() => { throw Error('offline') })
     h.render(track); await flush(); const tree = h.render(track)
     assert.deepEqual(labels(tree), expected)

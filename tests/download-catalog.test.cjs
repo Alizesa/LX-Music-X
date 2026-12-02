@@ -12,7 +12,7 @@ const detail = (mid = songMid, qualities = ['128k', '320k', 'flac']) => ({
   interval: '04:39',
   types: qualities.map(type => ({ type, size: type === '320k' ? '10.68 MiB' : '4 MiB' })),
 })
-const catalog = read => load('src/core/downloadCatalog.ts', { '@/utils/musicSdk/tx/musicInfo': { default: read } })
+const catalog = (read, clock = Date) => load('src/core/downloadCatalog.ts', { '@/utils/musicSdk/tx/musicInfo': { default: read } }, { Date: clock })
 
 test('public QQ details restore 320k for a sparse playlist entry without consulting a VIP account', async() => {
   const calls = []
@@ -113,6 +113,33 @@ test('details for a different QQ song and empty file metadata cannot change the 
   }
 })
 
+for (const missing of ['duration', 'qualities']) {
+  test(`a catalog reply missing ${missing} is reused only for the short cooldown`, async() => {
+    let now = 1000
+    let calls = 0
+    const full = detail()
+    const partial = missing === 'duration' ? { ...full, interval: '00:00' } : { ...full, types: [] }
+    const api = catalog(async() => ++calls === 1 ? partial : full, { now: () => now })
+    const original = { ...music(), interval: null }
+
+    const first = await api.prepareDownloadMusicInfo(original)
+    assert.equal(first.interval, missing === 'duration' ? null : '04:39')
+    assert.equal(getDownloadQuality(first, 'flac24bit'), missing === 'qualities' ? 'flac24bit' : 'flac')
+    now += 29999
+    await api.prepareDownloadMusicInfo(original)
+    assert.equal(calls, 1)
+
+    now++
+    const refreshed = await api.prepareDownloadMusicInfo(original)
+    assert.equal(calls, 2)
+    assert.equal(refreshed.interval, '04:39')
+    assert.equal(getDownloadQuality(refreshed, 'flac24bit'), 'flac')
+    now += 299999
+    await api.prepareDownloadMusicInfo(original)
+    assert.equal(calls, 2, 'complete replies still use the five-minute cache')
+  })
+}
+
 test('concurrent single-song lookups limit public requests to four', async() => {
   const reads = []
   const api = catalog(mid => { const gate = deferred(); reads.push({ mid, gate }); return gate.promise })
@@ -172,13 +199,14 @@ test('a batch skips catalog IO through enqueue, source failures and restored ret
     probeMusicInfo: async mid => { catalogReads.push(mid); return detail(mid, ['128k']) },
     url: async({ musicInfo, quality }) => { sources.push([musicInfo.id, quality]); throw Error('source offline') },
   })
-  const [low, high, unknown] = ['00000000000001', '00000000000002', '00000000000003'].map(music)
-  low.meta._qualitys['128k'] = { size: '' }
+  const [low, high, unknown, placeholder] = ['00000000000001', '00000000000002', '00000000000003', '00000000000004'].map(music)
+  low.meta._qualitys['128k'] = { size: '4 MiB' }
   high.meta._qualitys.flac = { size: '20 MiB' }
-  const ids = await h.api.addTasks([low, high, unknown, low], 'flac24bit')
+  placeholder.meta._qualitys['128k'] = { size: '' }
+  const ids = await h.api.addTasks([low, high, unknown, placeholder, low], 'flac24bit')
   await flush()
-  const expected = [[low.id, '128k'], [high.id, 'flac'], [unknown.id, 'flac24bit']]
-  assert.equal(ids.length, 3)
+  const expected = [[low.id, '128k'], [high.id, 'flac'], [unknown.id, 'flac24bit'], [placeholder.id, 'flac24bit']]
+  assert.equal(ids.length, 4)
   assert.deepEqual(sources, expected)
   assert.deepEqual(catalogReads, [])
   const restarted = h.restart()
@@ -186,6 +214,38 @@ test('a batch skips catalog IO through enqueue, source failures and restored ret
   await restarted.api.resumeAllTasks(); await flush()
   assert.deepEqual(sources, [...expected, ...expected])
   assert.deepEqual(catalogReads, [])
+})
+
+test('a planned QQ download only repairs missing duration and keeps its fixed tier across a later retry', async() => {
+  const catalogReads = []; const sources = []
+  const h = await createHarness({
+    probeMusicInfo: async mid => { catalogReads.push(mid); return detail(mid, ['128k']) },
+    url: async({ musicInfo, quality }) => { sources.push([musicInfo.interval, quality]); throw Error('source offline') },
+  })
+  const sparse = { ...music(), interval: null }
+  const [id] = await h.api.addTasks([sparse], 'flac')
+  await flush()
+  assert.deepEqual(catalogReads, [songMid])
+  assert.deepEqual(sources, [['04:39', 'flac']])
+  assert.equal(sparse.interval, null)
+  const persisted = (await h.data.getDownloadActiveTasks()).find(task => task.id === id)
+  assert.equal(persisted.musicInfo.interval, '04:39')
+  assert.equal(persisted.requestedQuality, 'flac')
+
+  const restarted = h.restart()
+  await restarted.api.initDownloads(); await flush()
+  await restarted.api.resumeAllTasks(); await flush()
+  assert.deepEqual(catalogReads, [songMid])
+  assert.deepEqual(sources, [['04:39', 'flac'], ['04:39', 'flac']])
+})
+
+test('public details can repair duration even when they do not report any audio sizes', async() => {
+  const original = { ...music(), interval: null }
+  original.meta._qualitys.flac = { size: '20 MiB' }
+  const prepared = await catalog(async() => detail(songMid, [])).prepareDownloadMusicInfo(original)
+  assert.equal(prepared.interval, '04:39')
+  assert.equal(prepared.meta._qualitys.flac.size, '20 MiB')
+  assert.equal(original.interval, null)
 })
 
 test('removing restored tasks cancels active catalog IO and never dispatches abandoned slots', async() => {

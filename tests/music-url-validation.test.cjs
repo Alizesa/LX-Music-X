@@ -145,22 +145,33 @@ const harness = ({
     priority,
     pipeline,
     preload,
-    resolve: options => music.getMusicUrl({ musicInfo: song, quality: '128k', allowToggleSource: false, ...options }),
+    resolve: options => music.getMusicUrl({ musicInfo: song, allowToggleSource: false, ...options }),
+    resolveDownload: options => music.getMusicUrl({ musicInfo: song, quality: '128k', isRefresh: true, urlSourceOrder: 'sourceOnly', ...options }),
   }
 }
 
-for (const urlSourceOrder of ['sourceFirst', 'sourceOnly', 'accountFirst']) {
+for (const urlSourceOrder of ['sourceFirst', 'accountFirst']) {
   test(`the first ${urlSourceOrder} play rejects 60 seconds for a 240 second song before caching`, async() => {
     const h = harness()
-    assert.equal(await h.resolve({ urlSourceOrder }), full)
+    h.setting['player.urlSource'] = urlSourceOrder === 'sourceFirst' ? 'source' : 'account'
+    assert.equal(await h.resolve(), full)
     assert.deepEqual(h.requests, ['user_api_a', 'user_api_b'])
     assert.deepEqual(h.writes.map(item => item.url), [full])
-    assert.equal(await h.resolve({ urlSourceOrder }), full)
+    assert.equal(await h.resolve(), full)
     assert.equal(h.requests.length, 2)
     assert.deepEqual(h.probes.map(item => item.url), [preview, full])
     assert.ok(h.probes.every(item => item.duration))
   })
 }
+
+test('a source-only download rejects a preview and never writes even the verified full URL to playback cache', async() => {
+  const h = harness()
+  assert.equal(await h.resolveDownload(), full)
+  assert.deepEqual(h.requests, ['user_api_a', 'user_api_b'])
+  assert.deepEqual(h.probes.map(item => item.url), [preview, full])
+  assert.ok(h.probes.every(item => item.duration))
+  assert.deepEqual(h.writes, [])
+})
 
 test('preloading rejects a readable preview before writing audio bytes or handing off to playback', async() => {
   const h = harness()
@@ -250,7 +261,7 @@ test('QQ failure followed by a Kugou VIP notice continues to the next platform b
     },
     inspect: url => audio(url === kugouAd ? 12000 : 240000),
   })
-  assert.equal(await h.resolve({ allowToggleSource: true, quality: undefined }), full)
+  assert.equal(await h.resolve({ allowToggleSource: true }), full)
   assert.equal(await h.preload.preloadMusic(song), full)
   assert.deepEqual(attempted, [
     ['tx', 'user_api_a'], ['tx', 'user_api_b'], ['kg', 'user_api_a'], ['kg', 'user_api_b'], ['wy', 'user_api_a'],
@@ -560,7 +571,7 @@ test('preload probe failures do not cool down every custom script before foregro
     assert.equal(h.cacheReads.length, 0)
     recovered = true
     // Foreground and preload must use the same quality/fallback key, as on the device.
-    assert.equal(await h.resolve({ quality: undefined }), urls[0])
+    assert.equal(await h.resolve(), urls[0])
     assert.deepEqual(h.requests, ['user_api_a', 'user_api_b', 'user_api_c', 'user_api_a'])
     assert.deepEqual(h.writes.map(({ quality, actualQuality, url }) => ({ quality, actualQuality, url })), [
       { quality: '128k', actualQuality: '128k', url: urls[0] },
@@ -585,7 +596,8 @@ test('an actual HTTP rejection still cools down its source and URL', async() => 
   const h = harness({ inspect: url => url === preview ? { readable: false, reason: 'http_error', httpStatus: 403 } : audio() })
   assert.equal(await h.resolve(), full)
   assert.equal(h.priority.isMusicUrlFailed(preview), true)
-  assert.equal((await h.priority.getMusicUrlByPriority({ musicInfo: song, quality: '128k', allowQualityFallback: false })).url, full)
+  // Exercise the same playback strategy again, but bypass the saved URL to check source cooldown.
+  assert.equal((await h.priority.getMusicUrlByPriority({ musicInfo: song, quality: '128k', allowQualityFallback: true })).url, full)
   assert.deepEqual(h.requests, ['user_api_a', 'user_api_b', 'user_api_b'])
 })
 
@@ -612,7 +624,7 @@ test('a validated proxy redirect is used by playback and preloading while the so
     inspect: () => ({ ...audio(97437), resolvedUrl: direct }),
   })
   h.setting['common.apiSourceOrder'] = '["user_api_a"]'
-  assert.equal(await h.resolve({ musicInfo, quality: undefined }), direct)
+  assert.equal(await h.resolve({ musicInfo }), direct)
   assert.deepEqual(h.writes.map(item => item.url), [proxy])
   assert.equal(await h.preload.preloadMusic(musicInfo), direct)
   assert.equal(await h.preload.takePreloadedMusicUrl(musicInfo, () => {}), direct)
@@ -788,12 +800,13 @@ test('download policy rejects mislabeled FLAC inside source selection and reuses
     request: id => ({ url: id === 'user_api_a' ? bad : good, type: '128k' }),
   })
   let accepted
-  assert.equal(await h.resolve({ urlSourceOrder: 'sourceOnly', validateUrl: async(_url, info) => { accepted = downloadAudio.validateDownloadMedia('128k', info) } }), good)
+  assert.equal(await h.resolveDownload({ validateUrl: async(_url, info) => { accepted = downloadAudio.validateDownloadMedia('128k', info) } }), good)
   assert.equal(accepted.extension, 'm4a')
   assert.equal(accepted.contentLength, 3732392)
   assert.deepEqual(h.probes.map(item => item.url), [bad, good])
   assert.equal(h.priority.isMusicUrlFailed(bad), false)
   assert.deepEqual(h.requests, ['user_api_a', 'user_api_b'])
+  assert.deepEqual(h.writes, [])
 })
 
 test('account download passes its already validated media to the download policy', async() => {
@@ -801,11 +814,12 @@ test('account download passes its already validated media to the download policy
   const h = harness({ account: async() => ({ url: full, quality: '128k', media }) })
   h.setting['player.urlSource'] = 'account'
   let accepted
-  assert.equal(await h.resolve({ urlSourceOrder: 'accountFirst', validateUrl: async(_url, info) => { accepted = downloadAudio.validateDownloadMedia('128k', info) } }), full)
+  assert.equal(await h.resolveDownload({ urlSourceOrder: 'accountFirst', validateUrl: async(_url, info) => { accepted = downloadAudio.validateDownloadMedia('128k', info) } }), full)
   assert.equal(accepted.extension, 'mp3')
   assert.equal(accepted.contentLength, 3840000)
   assert.equal(h.probes.length, 0)
   assert.equal(h.requests.length, 0)
+  assert.deepEqual(h.writes, [])
 })
 
 test('Kuwo album entries retain catalog durations rather than inventing an expected length', () => {
@@ -874,7 +888,7 @@ test('offline preloading does not cool down a non-QQ song when connectivity retu
   await assert.rejects(h.preload.preloadMusic(kugouSong), /toggle_source_failed/)
   online = true
   assert.equal(h.priority.isMusicUrlFailed(full), false)
-  assert.equal(await h.resolve({ musicInfo: kugouSong, quality: undefined }), full)
+  assert.equal(await h.resolve({ musicInfo: kugouSong }), full)
   assert.equal(h.requests.length, 2)
 })
 

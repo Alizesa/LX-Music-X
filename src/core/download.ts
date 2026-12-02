@@ -50,6 +50,7 @@ import { sizeFormate } from '@/utils/common'
 import { inspectDownloadMedia, DOWNLOAD_AUDIO_HEADERS } from './downloadAudio'
 import { getDownloadQuality } from './downloadQuality'
 import { prepareDownloadMusicInfo } from './downloadCatalog'
+import { getMusicDurationMs } from './musicUrlValidation'
 import { isRequestCancelled } from '@/utils/message'
 import { playbackLog } from '@/utils/playbackLog'
 
@@ -172,8 +173,8 @@ const cancelTaskUrl = (task: LX.Download.DownloadTask) => {
   enqueue?.cancel()
 }
 const resolveTaskUrl = async(task: LX.Download.DownloadTask) => {
-  // 升级前的任务没有音质选择快照，保留原来的曲库补查。
-  if (!task.qualityPlanned) {
+  // 已定档的新任务只在缺少 QQ 完整性校验所需的时长时补查，不重新定档。
+  if (!task.qualityPlanned || (task.musicInfo.source === 'tx' && !getMusicDurationMs(task.musicInfo.interval))) {
     const controller = new AbortController()
     resolvingCatalogs.set(task, controller)
     try {
