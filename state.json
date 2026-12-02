@@ -1,11 +1,11 @@
 {
   "schemaVersion": 1,
   "versionCodeBase": 100000,
-  "sequence": 22,
+  "sequence": 23,
   "lastStableVersion": "1.9.5",
   "nextTargetVersion": "1.9.6",
   "branches": {
-    "Next": "8a173cb807a13afcea6631d74ccf272046f44e81",
+    "Next": "494be7a1bf062fb152bcce1c2e4567b09233561a",
     "master": "f08099c5205fd658e753bf5ac100962fa3302273"
   },
   "events": {},
@@ -359,6 +359,17 @@
         "desc": "- feat: choose download quality per request and detect QQ Music membership for playback (8a173cb8)\n- fix: release covered search results and reuse playback navigation (5873a1f9)\n- fix: cancel abandoned QQ playlist reads and bound diagnostic log previews (58270259)"
       },
       "publishedAt": "2026-12-01T03:09:52.779Z"
+    },
+    "Next/494be7a1bf062fb152bcce1c2e4567b09233561a": {
+      "branch": "Next",
+      "sourceSha": "494be7a1bf062fb152bcce1c2e4567b09233561a",
+      "before": "8a173cb807a13afcea6631d74ccf272046f44e81",
+      "channel": "next",
+      "sequence": 23,
+      "version": "1.9.6-next.23",
+      "versionCode": 100023,
+      "tag": "v1.9.6-next.23",
+      "status": "allocated"
     }
   },
   "channels": {
