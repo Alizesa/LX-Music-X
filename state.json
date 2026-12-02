@@ -552,5 +552,10 @@
     "Next": [
       "0e45b00045081b2b670d162b23ba1d09c4f1bbd6"
     ]
+  },
+  "releaseLock:v1.9.6-next.23": {
+    "owner": "46793642406/1/b6daa599-9389-473d-86a1-3dba4818f6ee",
+    "expiresAt": 1796178675141,
+    "protocol": 2
   }
 }
