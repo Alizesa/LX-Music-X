@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
   "versionCodeBase": 100000,
-  "sequence": 23,
-  "lastStableVersion": "1.9.5",
-  "nextTargetVersion": "1.9.6",
+  "sequence": 24,
+  "lastStableVersion": "1.9.6",
+  "nextTargetVersion": "1.9.7",
   "branches": {
     "Next": "494be7a1bf062fb152bcce1c2e4567b09233561a",
-    "master": "f08099c5205fd658e753bf5ac100962fa3302273"
+    "master": "494be7a1bf062fb152bcce1c2e4567b09233561a"
   },
   "events": {},
   "builds": {
@@ -375,6 +375,17 @@
         "desc": "- fix: preserve QQ download quality and isolate playback URL cache (494be7a1)\n- fix: refresh QQ Music membership at startup and on demand (fc0ed3c1)"
       },
       "publishedAt": "2026-12-02T02:29:07.438Z"
+    },
+    "master/494be7a1bf062fb152bcce1c2e4567b09233561a": {
+      "branch": "master",
+      "sourceSha": "494be7a1bf062fb152bcce1c2e4567b09233561a",
+      "before": "f08099c5205fd658e753bf5ac100962fa3302273",
+      "channel": "stable",
+      "sequence": 24,
+      "version": "1.9.6",
+      "versionCode": 100024,
+      "tag": "v1.9.6",
+      "status": "allocated"
     }
   },
   "channels": {
