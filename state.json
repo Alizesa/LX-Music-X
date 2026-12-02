@@ -369,21 +369,30 @@
       "version": "1.9.6-next.23",
       "versionCode": 100023,
       "tag": "v1.9.6-next.23",
-      "status": "allocated"
+      "status": "published",
+      "notes": {
+        "version": "1.9.6-next.23",
+        "desc": "- fix: preserve QQ download quality and isolate playback URL cache (494be7a1)\n- fix: refresh QQ Music membership at startup and on demand (fc0ed3c1)"
+      },
+      "publishedAt": "2026-12-02T02:29:07.438Z"
     }
   },
   "channels": {
     "next": {
       "schemaVersion": 1,
       "channel": "next",
-      "version": "1.9.6-next.22",
-      "versionCode": 100022,
-      "tag": "v1.9.6-next.22",
-      "sourceSha": "8a173cb807a13afcea6631d74ccf272046f44e81",
-      "publishedAt": "2026-12-01T03:09:52.779Z",
-      "releaseUrl": "https://github.com/Alizesa/LX-Music-X/releases/tag/v1.9.6-next.22",
-      "desc": "- feat: choose download quality per request and detect QQ Music membership for playback (8a173cb8)\n- fix: release covered search results and reuse playback navigation (5873a1f9)\n- fix: cancel abandoned QQ playlist reads and bound diagnostic log previews (58270259)",
+      "version": "1.9.6-next.23",
+      "versionCode": 100023,
+      "tag": "v1.9.6-next.23",
+      "sourceSha": "494be7a1bf062fb152bcce1c2e4567b09233561a",
+      "publishedAt": "2026-12-02T02:29:07.438Z",
+      "releaseUrl": "https://github.com/Alizesa/LX-Music-X/releases/tag/v1.9.6-next.23",
+      "desc": "- fix: preserve QQ download quality and isolate playback URL cache (494be7a1)\n- fix: refresh QQ Music membership at startup and on demand (fc0ed3c1)",
       "history": [
+        {
+          "version": "1.9.6-next.22",
+          "desc": "- feat: choose download quality per request and detect QQ Music membership for playback (8a173cb8)\n- fix: release covered search results and reuse playback navigation (5873a1f9)\n- fix: cancel abandoned QQ playlist reads and bound diagnostic log previews (58270259)"
+        },
         {
           "version": "1.9.6-next.21",
           "desc": "- Improve FLAC frame and container compatibility and recover interrupted tag writes (64fa4fc4)"
@@ -448,38 +457,38 @@
       "assets": [
         {
           "abi": "arm64-v8a",
-          "fileName": "lx-music-mobile-v1.9.6-next.22-arm64-v8a.apk",
-          "size": 25214190,
-          "sha256": "5d8ad9530989c2c69df113402399b2278c288c9b41a3b067feef116834d0137b",
-          "url": "https://github.com/Alizesa/LX-Music-X/releases/download/v1.9.6-next.22/lx-music-mobile-v1.9.6-next.22-arm64-v8a.apk"
+          "fileName": "lx-music-mobile-v1.9.6-next.23-arm64-v8a.apk",
+          "size": 25214342,
+          "sha256": "946cecaf5b2e2b1f9390602f4d6b2e8d1280f47adf35cd2175099eb3aaa0dc0d",
+          "url": "https://github.com/Alizesa/LX-Music-X/releases/download/v1.9.6-next.23/lx-music-mobile-v1.9.6-next.23-arm64-v8a.apk"
         },
         {
           "abi": "armeabi-v7a",
-          "fileName": "lx-music-mobile-v1.9.6-next.22-armeabi-v7a.apk",
-          "size": 20318582,
-          "sha256": "524b54127404d0b9e08a8dd5a5eeb2b99600990577c77e888d3d861c2703c504",
-          "url": "https://github.com/Alizesa/LX-Music-X/releases/download/v1.9.6-next.22/lx-music-mobile-v1.9.6-next.22-armeabi-v7a.apk"
+          "fileName": "lx-music-mobile-v1.9.6-next.23-armeabi-v7a.apk",
+          "size": 20318737,
+          "sha256": "1c2278578d7e458d8e34a6322efcefa20480708799731dda937eea039d5b8b5f",
+          "url": "https://github.com/Alizesa/LX-Music-X/releases/download/v1.9.6-next.23/lx-music-mobile-v1.9.6-next.23-armeabi-v7a.apk"
         },
         {
           "abi": "x86_64",
-          "fileName": "lx-music-mobile-v1.9.6-next.22-x86_64.apk",
-          "size": 25981144,
-          "sha256": "1eca12b6b9da3c5ff3cdb68f8c2e5ffe69e1c468d40a0ed56a10a2dd12282d84",
-          "url": "https://github.com/Alizesa/LX-Music-X/releases/download/v1.9.6-next.22/lx-music-mobile-v1.9.6-next.22-x86_64.apk"
+          "fileName": "lx-music-mobile-v1.9.6-next.23-x86_64.apk",
+          "size": 25981290,
+          "sha256": "a4a636a249d61da258ae8bc708a3b39a1480d952912bebf0e0ab304d81c205dd",
+          "url": "https://github.com/Alizesa/LX-Music-X/releases/download/v1.9.6-next.23/lx-music-mobile-v1.9.6-next.23-x86_64.apk"
         },
         {
           "abi": "x86",
-          "fileName": "lx-music-mobile-v1.9.6-next.22-x86.apk",
-          "size": 25523732,
-          "sha256": "cba807eb3e0e077d1357a4dc7b3f9c714011c17a110028f0933bcb988cd63446",
-          "url": "https://github.com/Alizesa/LX-Music-X/releases/download/v1.9.6-next.22/lx-music-mobile-v1.9.6-next.22-x86.apk"
+          "fileName": "lx-music-mobile-v1.9.6-next.23-x86.apk",
+          "size": 25523889,
+          "sha256": "ee04f82fc44355385b7429f3735ac1362ea5462639499dabbc6dcc370bd0be84",
+          "url": "https://github.com/Alizesa/LX-Music-X/releases/download/v1.9.6-next.23/lx-music-mobile-v1.9.6-next.23-x86.apk"
         },
         {
           "abi": "universal",
-          "fileName": "lx-music-mobile-v1.9.6-next.22-universal.apk",
-          "size": 67872499,
-          "sha256": "0e93e2522ff7a986ddfceb7dbed5463de80af733eff8f17aff44c4a9489a5f0c",
-          "url": "https://github.com/Alizesa/LX-Music-X/releases/download/v1.9.6-next.22/lx-music-mobile-v1.9.6-next.22-universal.apk"
+          "fileName": "lx-music-mobile-v1.9.6-next.23-universal.apk",
+          "size": 67872651,
+          "sha256": "a833f6acf9cfd28ad86ffb6442d849a0990a543bd6c78d693af5f289e9922041",
+          "url": "https://github.com/Alizesa/LX-Music-X/releases/download/v1.9.6-next.23/lx-music-mobile-v1.9.6-next.23-universal.apk"
         }
       ],
       "signingCertificateSha256": "37bf055966cdf9bb76a14f8298d9fe5898c264cd266997508f3bcac2e36c0814"
