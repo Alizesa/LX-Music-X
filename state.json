@@ -1,11 +1,11 @@
 {
   "schemaVersion": 1,
   "versionCodeBase": 100000,
-  "sequence": 24,
+  "sequence": 25,
   "lastStableVersion": "1.9.6",
   "nextTargetVersion": "1.9.7",
   "branches": {
-    "Next": "494be7a1bf062fb152bcce1c2e4567b09233561a",
+    "Next": "344d31aab048b6857d5f78380c3c618977af6c0d",
     "master": "494be7a1bf062fb152bcce1c2e4567b09233561a"
   },
   "events": {},
@@ -394,6 +394,17 @@
         "desc": "- fix: preserve QQ download quality and isolate playback URL cache (494be7a1)\n- fix: refresh QQ Music membership at startup and on demand (fc0ed3c1)\n- feat: choose download quality per request and detect QQ Music membership for playback (8a173cb8)\n- fix: release covered search results and reuse playback navigation (5873a1f9)\n- fix: cancel abandoned QQ playlist reads and bound diagnostic log previews (58270259)\n- Improve FLAC frame and container compatibility and recover interrupted tag writes (64fa4fc4)"
       },
       "publishedAt": "2026-12-02T03:45:55.776Z"
+    },
+    "Next/344d31aab048b6857d5f78380c3c618977af6c0d": {
+      "branch": "Next",
+      "sourceSha": "344d31aab048b6857d5f78380c3c618977af6c0d",
+      "before": "494be7a1bf062fb152bcce1c2e4567b09233561a",
+      "channel": "next",
+      "sequence": 25,
+      "version": "1.9.7-next.25",
+      "versionCode": 100025,
+      "tag": "v1.9.7-next.25",
+      "status": "allocated"
     }
   },
   "channels": {
