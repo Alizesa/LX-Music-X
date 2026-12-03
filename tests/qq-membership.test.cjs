@@ -96,3 +96,25 @@ test('a late membership result from before a session switch cannot change the ne
   gate.resolve({ account: 'A', membership: api.parseQQMusicMembership(body({ vip: 1 })) }); assert.equal(await old, null)
   assert.equal(api.getQQMusicMembershipContext(), key); assert.deepEqual(logs.map(row => row.data.status), ['non_vip'])
 })
+
+test('renewal replaces a stale lookup without losing a confirmed membership on failure', async() => {
+  const { api, logs } = setup()
+  const old = deferred(); const next = deferred(); const account = 'fixture'
+  await api.refreshQQMusicMembership('startup', async() => ({ account, membership: { vip: false, until: Infinity } }))
+  const context = api.getQQMusicMembershipContext()
+  let signal
+  const stale = api.refreshQQMusicMembership('manual', s => { signal = s; return old.promise })
+  const renewed = api.refreshQQMusicMembership('renewal', () => next.promise)
+  assert.equal(signal.aborted, true)
+  old.resolve({ account, membership: { vip: true, until: Infinity } })
+  assert.equal(await stale, null)
+  assert.equal(api.getQQMusicMembershipContext(), context)
+
+  let redundantLookups = 0
+  const joined = api.refreshQQMusicMembership('manual', async() => { redundantLookups++; return { account, membership: null } })
+  next.resolve({ account, membership: null, reason: 'request_failed' })
+  assert.deepEqual(await Promise.all([renewed, joined]), [false, false])
+  assert.equal(redundantLookups, 0)
+  assert.equal(api.getQQMusicMembershipContext(), context)
+  assert.deepEqual(logs.map(({ data }) => data.trigger), ['startup', 'renewal'])
+})

@@ -35,7 +35,6 @@ const load = (file, mocks = {}, appGlobal = {}) => {
       if (name === '@/utils/abort' && !Object.hasOwn(mocks, name)) return require('./helpers/load.cjs').load('src/utils/abort.ts')
       if (name === '@/utils/abortable' && !Object.hasOwn(mocks, name)) return require('./helpers/load.cjs').load('src/utils/abortable.ts', { './message': require('./helpers/load.cjs').load('src/utils/message.ts') })
       if (name === '@/utils/musicSdk/requestScope' && !Object.hasOwn(mocks, name)) return require('./helpers/load.cjs').load('src/utils/musicSdk/requestScope.ts')
-      if (name === '@/utils/qqMusicMembership' && !Object.hasOwn(mocks, name)) return require('./helpers/load.cjs').load('src/utils/qqMusicMembership.ts')
       assert.ok(Object.hasOwn(mocks, name), `Unexpected import: ${name}`)
       return mocks[name]
     },
@@ -46,6 +45,13 @@ const load = (file, mocks = {}, appGlobal = {}) => {
 
 const cookieA = 'uin=o0000000111; qm_keyst=Q_KEY_A'
 const cookieB = 'uin=o0000000222; qm_keyst=Q_KEY_B'
+const renewedCookieA = 'uin=o0000000111; qm_keyst=Q_KEY_RENEWED'
+const loginWithRenewal = requestQQMusicCredentialRefresh => ({
+  hasQQMusicRefreshCredential: cookie => cookie === cookieA || cookie === renewedCookieA,
+  shouldRefreshQQMusicCookie: cookie => cookie === cookieA,
+  requestQQMusicCredentialRefresh,
+})
+const membershipResponse = vip => ({ code: 0, membership: { code: 0, data: { identity: { vip } } } })
 const playlist = { id: '12345', name: 'Playlist', subscribed: true }
 const oldPlaylists = [{ id: '201', name: 'Liked', liked: true, subscribed: false }, playlist]
 
@@ -60,6 +66,7 @@ const harness = ({
   beforeCleanup = async() => {},
   beforeProfile = async() => {},
   membership,
+  login = { hasQQMusicRefreshCredential: () => false },
   beforeWrite = async() => {},
   writeResult = () => ({ code: 0, req_0: { code: 0, data: { result: 0, retCode: 0 } } }),
 } = {}) => {
@@ -107,6 +114,7 @@ const harness = ({
     },
   })
   const message = load('src/utils/message.ts')
+  const membershipState = require('./helpers/load.cjs').load('src/utils/qqMusicMembership.ts')
   const account = load('src/core/qqMusic.ts', {
     '@/utils/abort': load('src/utils/abort.ts', { './message': message }),
     '@/utils/data': data,
@@ -115,7 +123,8 @@ const harness = ({
     './qqMusicPlaylistSongsCache': { clearPlaylistSongsCache: async() => {}, cancelPlaylistReads() {} },
     '@react-native-cookies/cookies': { default: { get: async() => ({}), flush: async() => {} } },
     './qqMusicCookie': cookie,
-    './qqMusicLogin': { hasQQMusicRefreshCredential: () => false },
+    './qqMusicLogin': login,
+    '@/utils/qqMusicMembership': membershipState,
     './qqMusicProfile': load('src/core/qqMusicProfile.ts'),
     '@/utils/request': {
       httpFetch: (url, options) => ({
@@ -157,6 +166,7 @@ const harness = ({
   }, appGlobal)
   return {
     account,
+    membershipState,
     events,
     data,
     favorite,
@@ -585,4 +595,53 @@ test('membership errors do not log out the account, and a logged-out session doe
   h.account.initQQMusicPlaybackMembership(); await flush()
   assert.equal(await h.account.refreshQQMusicPlaybackMembership('manual'), null)
   assert.equal(requests, 1)
+})
+
+for (const slowLookup of [false, true]) {
+  test(`successful background renewal rechecks membership when the old lookup ${slowLookup ? 'is still pending' : 'already failed'}`, async() => {
+    const renewal = gate(); const staleLookup = gate(); const requests = []
+    let renewals = 0
+    const h = harness({
+      login: loginWithRenewal(async() => { renewals++; await renewal.wait(); return renewedCookieA }),
+      membership: async({ headers, body }) => {
+        requests.push([headers.Cookie, body.comm.authst])
+        if (headers.Cookie === cookieA) {
+          if (!slowLookup) return { code: 1000 }
+          await staleLookup.wait()
+          return membershipResponse(1)
+        }
+        return membershipResponse(0)
+      },
+    })
+    h.account.initQQMusicPlaybackMembership()
+    await renewal.entered
+    assert.equal((await h.account.getQQMusicSession()).cookie, cookieA)
+    await flush()
+    assert.deepEqual(requests, [[cookieA, 'Q_KEY_A']])
+    assert.equal(h.membershipState.getCachedQQMusicPlaybackMembership(), null)
+
+    renewal.release(); await flush()
+    assert.equal(await h.data.getQQMusicCookie(), renewedCookieA)
+    assert.deepEqual(requests, [[cookieA, 'Q_KEY_A'], [renewedCookieA, 'Q_KEY_RENEWED']])
+    assert.equal(h.membershipState.getCachedQQMusicPlaybackMembership(), false)
+
+    staleLookup.release(); await flush()
+    assert.equal(h.membershipState.getCachedQQMusicPlaybackMembership(), false)
+    assert.equal(renewals, 1)
+  })
+}
+
+test('renewal completed after logout cannot restore the cookie or restart membership lookup', async() => {
+  const renewal = gate(); const requests = []
+  const h = harness({
+    login: loginWithRenewal(async() => { await renewal.wait(); return renewedCookieA }),
+    membership: async({ headers }) => { requests.push(headers.Cookie); return { code: 1000 } },
+  })
+  h.account.initQQMusicPlaybackMembership()
+  await renewal.entered; await flush()
+  await h.account.clearQQMusicSession()
+  renewal.release(); await flush()
+  assert.equal((await h.account.getQQMusicSession()).cookie, '')
+  assert.deepEqual(requests, [cookieA])
+  assert.equal(h.membershipState.getCachedQQMusicPlaybackMembership(), null)
 })

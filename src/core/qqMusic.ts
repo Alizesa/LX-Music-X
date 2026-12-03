@@ -295,6 +295,8 @@ const refreshQQMusicCookie = async(cookie: string, force: boolean): Promise<stri
         refreshRetryAt = 0
         // 新票据生效，允许之后再因为过期而自动清理
         expiredHandled = false
+        // 旧票据上的会员查询可能已失败或仍在途，用新票据后台补查，不阻塞取链。
+        void refreshQQMusicPlaybackMembership('renewal', { cookie: normalizedCookie, user: null, generation })
         return normalizedCookie
       })
       .catch(error => {

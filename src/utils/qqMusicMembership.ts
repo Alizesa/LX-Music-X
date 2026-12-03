@@ -4,7 +4,7 @@ import { playbackLog } from '@/utils/playbackLog'
 interface Membership { vip: boolean, until: number }
 type UnknownReason = 'no_session' | 'request_failed' | 'invalid_response'
 interface Reading { account: string, membership: Membership | null, reason?: UnknownReason }
-export type QQMusicMembershipTrigger = 'startup' | 'account' | 'manual'
+export type QQMusicMembershipTrigger = 'startup' | 'account' | 'manual' | 'renewal'
 
 // 诊断只输出三态及来源，不把账号、票据或接口原文传给日志系统。
 const logMembership = (vip: boolean | null, trigger: QQMusicMembershipTrigger, reason?: UnknownReason) => {
@@ -85,11 +85,12 @@ export const getQQMusicMembershipContext = () => {
 }
 
 export const refreshQQMusicMembership = async(trigger: QQMusicMembershipTrigger, load: (signal: AbortSignal) => Promise<Reading>): Promise<boolean | null> => {
-  if (pending) return pending.promise
+  // 续期拿到了新票据，不能共享旧票据上的在途结果；仍保留已确认的缓存。
+  if (trigger === 'renewal') pending?.controller.abort()
+  else if (pending) return pending.promise
   const controller = new AbortController()
-  const current = revision
   const promise = load(controller.signal).catch((): Reading => ({ account: '', membership: null, reason: 'request_failed' })).then(({ account, membership, reason }) => {
-    if (revision !== current) return null
+    if (pending?.controller !== controller) return null
     // 同一账号暂时查失败时保留上一次确认的结果，避免重新放开非会员限质。
     if (membership !== null || cached == null || (account && account !== cached.account) || reason === 'no_session') {
       const before = getQQMusicPlaybackRevision()
