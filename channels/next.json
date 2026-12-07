@@ -1,14 +1,18 @@
 {
   "schemaVersion": 1,
   "channel": "next",
-  "version": "1.9.7-next.25",
-  "versionCode": 100025,
-  "tag": "v1.9.7-next.25",
-  "sourceSha": "344d31aab048b6857d5f78380c3c618977af6c0d",
-  "publishedAt": "2026-12-03T10:26:28.953Z",
-  "releaseUrl": "https://github.com/Alizesa/LX-Music-X/releases/tag/v1.9.7-next.25",
-  "desc": "- fix: refresh QQ Music membership after credential renewal (344d31aa)",
+  "version": "1.9.7-next.26",
+  "versionCode": 100026,
+  "tag": "v1.9.7-next.26",
+  "sourceSha": "93da18ab6ca278706c18fc14812aca9f4203cf44",
+  "publishedAt": "2026-12-07T05:07:18.157Z",
+  "releaseUrl": "https://github.com/Alizesa/LX-Music-X/releases/tag/v1.9.7-next.26",
+  "desc": "- fix: coalesce history writes and reclaim obsolete list layouts (93da18ab)\n- fix: release abandoned player loads and bound progress polling (244fa8cb)\n- fix: settle cancelled dynamic cover prefetches (1a970c10)",
   "history": [
+    {
+      "version": "1.9.7-next.25",
+      "desc": "- fix: refresh QQ Music membership after credential renewal (344d31aa)"
+    },
     {
       "version": "1.9.6-next.23",
       "desc": "- fix: preserve QQ download quality and isolate playback URL cache (494be7a1)\n- fix: refresh QQ Music membership at startup and on demand (fc0ed3c1)"
@@ -81,38 +85,38 @@
   "assets": [
     {
       "abi": "arm64-v8a",
-      "fileName": "lx-music-mobile-v1.9.7-next.25-arm64-v8a.apk",
-      "size": 25214338,
-      "sha256": "d482ed178203bac030a94ec29351fc4aa70143947aa4476c1459c1cf88cad195",
-      "url": "https://github.com/Alizesa/LX-Music-X/releases/download/v1.9.7-next.25/lx-music-mobile-v1.9.7-next.25-arm64-v8a.apk"
+      "fileName": "lx-music-mobile-v1.9.7-next.26-arm64-v8a.apk",
+      "size": 25233001,
+      "sha256": "333f407dd1767b4c1255ae8737b7a084353395d27817800018d243f2c8715ee0",
+      "url": "https://github.com/Alizesa/LX-Music-X/releases/download/v1.9.7-next.26/lx-music-mobile-v1.9.7-next.26-arm64-v8a.apk"
     },
     {
       "abi": "armeabi-v7a",
-      "fileName": "lx-music-mobile-v1.9.7-next.25-armeabi-v7a.apk",
-      "size": 20318746,
-      "sha256": "015df33513e26e53d3c42a3342fdce1f0890519c94a98bd5e00436c77030c936",
-      "url": "https://github.com/Alizesa/LX-Music-X/releases/download/v1.9.7-next.25/lx-music-mobile-v1.9.7-next.25-armeabi-v7a.apk"
+      "fileName": "lx-music-mobile-v1.9.7-next.26-armeabi-v7a.apk",
+      "size": 20337379,
+      "sha256": "433d2310dacb736aabaa1aaf46bb8bdb393126b710aa3e8654936949abfd4a6d",
+      "url": "https://github.com/Alizesa/LX-Music-X/releases/download/v1.9.7-next.26/lx-music-mobile-v1.9.7-next.26-armeabi-v7a.apk"
     },
     {
       "abi": "x86_64",
-      "fileName": "lx-music-mobile-v1.9.7-next.25-x86_64.apk",
-      "size": 25981293,
-      "sha256": "4b0073b7ff1b0d4b5d91cba9409c7d92581a4a7adc9229bb77fb7389d9c5755e",
-      "url": "https://github.com/Alizesa/LX-Music-X/releases/download/v1.9.7-next.25/lx-music-mobile-v1.9.7-next.25-x86_64.apk"
+      "fileName": "lx-music-mobile-v1.9.7-next.26-x86_64.apk",
+      "size": 25983558,
+      "sha256": "4a74c588deb48abc9f307d84e3f077daf89001fe25ba01e219199f34459391be",
+      "url": "https://github.com/Alizesa/LX-Music-X/releases/download/v1.9.7-next.26/lx-music-mobile-v1.9.7-next.26-x86_64.apk"
     },
     {
       "abi": "x86",
-      "fileName": "lx-music-mobile-v1.9.7-next.25-x86.apk",
-      "size": 25523887,
-      "sha256": "4755ae336e7a04491d2527d5ad08f40c7a4a94f04bfb89188846f5d4de786ac5",
-      "url": "https://github.com/Alizesa/LX-Music-X/releases/download/v1.9.7-next.25/lx-music-mobile-v1.9.7-next.25-x86.apk"
+      "fileName": "lx-music-mobile-v1.9.7-next.26-x86.apk",
+      "size": 25526158,
+      "sha256": "a08d5a6bb595bb071e73b37be5f1e5ba7af2bd2ef2c0b191269dd3b694d3bc9c",
+      "url": "https://github.com/Alizesa/LX-Music-X/releases/download/v1.9.7-next.26/lx-music-mobile-v1.9.7-next.26-x86.apk"
     },
     {
       "abi": "universal",
-      "fileName": "lx-music-mobile-v1.9.7-next.25-universal.apk",
-      "size": 67872654,
-      "sha256": "8c2c29ed72dbdcb5644c76fa5701ab53b7bc308fbcb3dbd188497d26efa7b9fc",
-      "url": "https://github.com/Alizesa/LX-Music-X/releases/download/v1.9.7-next.25/lx-music-mobile-v1.9.7-next.25-universal.apk"
+      "fileName": "lx-music-mobile-v1.9.7-next.26-universal.apk",
+      "size": 67891300,
+      "sha256": "6ecb498aa93f608ed9357d89a557f7c23c0dd540fdd5fdab81013fc6504e14f2",
+      "url": "https://github.com/Alizesa/LX-Music-X/releases/download/v1.9.7-next.26/lx-music-mobile-v1.9.7-next.26-universal.apk"
     }
   ],
   "signingCertificateSha256": "37bf055966cdf9bb76a14f8298d9fe5898c264cd266997508f3bcac2e36c0814"
