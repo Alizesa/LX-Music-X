@@ -42,6 +42,7 @@ import java.util.Objects;
 public class UtilsModule extends ReactContextBaseJavaModule implements ComponentCallbacks2 {
   private final ReactApplicationContext reactContext;
   private final RemoteAudioProbe audioProbes = new RemoteAudioProbe();
+  private final CoverPrefetch coverPrefetch = new CoverPrefetch();
 
   private int listenerCount = 0;
   private boolean trimRegistered = false;
@@ -102,6 +103,16 @@ public class UtilsModule extends ReactContextBaseJavaModule implements Component
   }
 
   @ReactMethod
+  public void startCoverPrefetch(int id, String url, Promise promise) {
+    coverPrefetch.start(id, url, promise);
+  }
+
+  @ReactMethod
+  public void cancelCoverPrefetch(int id) {
+    coverPrefetch.cancel(id);
+  }
+
+  @ReactMethod
   public void stopScrollAnimation(int viewTag, Promise promise) {
     UIManagerModule uiManager = reactContext.getNativeModule(UIManagerModule.class);
     if (uiManager == null) {
@@ -142,6 +153,7 @@ public class UtilsModule extends ReactContextBaseJavaModule implements Component
   @Override
   public void invalidate() {
     audioProbes.close();
+    coverPrefetch.close();
     if (screenReceiver != null) {
       try {
         reactContext.unregisterReceiver(screenReceiver);

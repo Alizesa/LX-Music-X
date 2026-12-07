@@ -14,6 +14,7 @@ import {
   View,
   StyleSheet,
   Image,
+  NativeModules,
 } from 'react-native'
 import type { ImageBackgroundProps as _ImageBackgroundProps } from 'react-native'
 
@@ -95,10 +96,19 @@ export default forwardRef<View, ImageBackgroundProps>(({
   )
 })
 
-export const prefetch = async(url: string, onRequestId?: (id: number) => void) => {
-  // RN Android 支持 requestId 回调，当前公开类型只声明了 URL 参数。
-  const nativePrefetch = Image.prefetch.bind(Image) as (url: string, callback?: (id: number) => void) => Promise<boolean>
-  return nativePrefetch(url, onRequestId)
+const coverPrefetch = NativeModules.UtilsModule as {
+  startCoverPrefetch?: (id: number, url: string) => Promise<boolean>
+  cancelCoverPrefetch?: (id: number) => void
+} | undefined
+let nextRequestId = 0
+
+export const prefetch = async(url: string, onRequestId: (id: number) => void) => {
+  // Older APKs display the image directly. RN's built-in abort leaves its bridge Promise pending.
+  if (!coverPrefetch?.startCoverPrefetch || !coverPrefetch.cancelCoverPrefetch) return true
+  const id = ++nextRequestId
+  const result = coverPrefetch.startCoverPrefetch(id, url)
+  onRequestId(id)
+  return result
 }
 
-export const abortPrefetch = (requestId: number) => { Image.abortPrefetch?.(requestId) }
+export const abortPrefetch = (requestId: number) => { coverPrefetch?.cancelCoverPrefetch?.(requestId) }
