@@ -119,6 +119,67 @@ test('resume during native queue cleanup starts the prepared track without anoth
   assert.equal(h.sourceRequests.length, 2)
 })
 
+test('abandoned native additions release their own rows without replacing the committed pair', async() => {
+  const h = await harness()
+  await start(h)
+  await finishUrl(h)
+  const committed = h.nativeTracks.map(track => track.id)
+  const add = h.native.add
+  for (let i = 0; i < 30; i++) {
+    let current = true
+    const gate = deferred()
+    h.native.add = async tracks => { await add(tracks); await gate.promise }
+    h.playList.playMusic(song(`stale-${i}`), 'file:///fixture', 0, { isCurrent: () => current, shouldPlay: () => true })
+    await flush()
+    assert.equal(h.nativeTracks.length, 4)
+    current = false
+    gate.resolve()
+    await flush()
+    assert.deepEqual(h.nativeTracks.map(track => track.id), committed)
+    assert.equal(await h.playList.getCurrentTrackId(), committed[0])
+  }
+  assert.equal(h.nativeCalls.some(call => call.action === 'reset'), false)
+  assert.deepEqual(plays(h).map(call => call.id), ['A'])
+})
+
+test('a stale current attachment is removed without reporting a natural track end', async() => {
+  const h = await harness()
+  const skipped = deferred()
+  const skip = h.native.skip
+  h.native.skip = async index => { await skip(index); await skipped.promise }
+  let current = true
+  let ended = 0
+  h.globals.app_event.on('playerEnded', () => { ended++ })
+  h.playList.playMusic(song('stale'), 'file:///fixture', 0, { isCurrent: () => current, shouldPlay: () => true })
+  await flush()
+  assert.equal(await h.playList.getCurrentTrackId(), h.nativeTracks[0].id)
+  current = false
+  skipped.resolve()
+  await flush()
+  assert.equal(h.nativeTracks.length, 0)
+  assert.equal(await h.playList.getCurrentTrackId(), undefined)
+  assert.equal(ended, 0)
+  assert.equal(plays(h).length, 0)
+
+  h.playList.playMusic(song('new'), 'file:///new', 0, { isCurrent: () => true, shouldPlay: () => true })
+  await flush()
+  assert.equal(h.nativeTracks.length, 2)
+  assert.deepEqual(plays(h).map(call => call.id), ['new'])
+})
+
+test('failed native loading discards the attachment and preserves the original error', async() => {
+  const h = await harness()
+  const error = new Error('native pause failed')
+  h.native.pause = async() => { throw error }
+  const failures = []
+  h.playList.playMusic(song('failed'), 'file:///fixture', 0, {
+    isCurrent: () => true, shouldPlay: () => true, onError: value => failures.push(value),
+  })
+  await flush()
+  assert.equal(h.nativeTracks.length, 0)
+  assert.deepEqual(failures, [error])
+})
+
 test('stop invalidates native work already awaiting a result', async() => {
   const query = deferred()
   const h = await harness({ beforeCurrent: () => query.promise })

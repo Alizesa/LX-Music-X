@@ -171,7 +171,8 @@ const registerPlaybackService = async() => {
     // console.log('PlaybackTrackChanged====>', info)
     global.lx.playerTrackId = await getCurrentTrackId()
     playbackLog('native.track_resolved', () => ({ playId: playbackLogId(playerState.playMusicInfo, 'play'), nativeMusicId: global.lx.playerTrackId?.split('__//')[0], temporary: isEmpty() }))
-    if (info.track == null) return
+    // Resetting a stale native load has no next track; it is not a natural end.
+    if (info.track == null || info.nextTrack == null) return
     if (global.lx.isPlayedStop) return handleExitApp('Timeout Exit')
 
     // console.log('global.lx.playerTrackId====>', global.lx.playerTrackId)

@@ -26,18 +26,28 @@ export default () => {
 
   let isScreenOn = true
   let isAppActive = AppState.currentState === 'active'
+  let positionPending = false
+  let positionGeneration = 0
 
-  const getCurrentTime = () => {
-    let id = playerState.musicInfo.id
-    void getPosition().then(position => {
-      if (!position || id != playerState.musicInfo.id) return
+  const getCurrentTime = async() => {
+    if (positionPending || updateTimeout == null || !playerState.isPlay) return
+    const playback = playerState.playMusicInfo
+    const generation = positionGeneration
+    positionPending = true
+    try {
+      const position = await getPosition()
+      if (!position || generation !== positionGeneration || playback !== playerState.playMusicInfo || !playerState.isPlay) return
       setNowPlayTime(position)
-      if (!playerState.isPlay) return
-
-      if (settingState.setting['player.isSavePlayTime'] && !playerState.playMusicInfo.isTempPlay && isScreenOn) {
+      if (settingState.setting['player.isSavePlayTime'] && !playback.isTempPlay && isScreenOn) {
         delaySavePlayInfo()
       }
-    })
+    } catch {
+      // A disconnected player or a read failure must not stop later polling.
+    } finally {
+      // Only this invocation owns the slot; stopping a ticker never clears it.
+      // eslint-disable-next-line require-atomic-updates
+      positionPending = false
+    }
   }
   const getMaxTime = async() => {
     setMaxplayTime(await getDuration())
@@ -58,7 +68,9 @@ export default () => {
   }
 
   const clearUpdateTimeout = () => {
-    if (!updateTimeout) return
+    // Discard stale results, but keep the slot occupied until the native call really settles.
+    positionGeneration++
+    if (updateTimeout == null) return
     BackgroundTimer.clearInterval(updateTimeout)
     updateTimeout = null
   }
@@ -73,13 +85,14 @@ export default () => {
     // 后台仍保留进度保存，但不按前台频率轮询
     const baseInterval = isAppActive ? 1000 : 5000
     updateTimeout = BackgroundTimer.setInterval(() => {
-      getCurrentTime()
+      void getCurrentTime()
     }, baseInterval / rate)
-    getCurrentTime()
+    void getCurrentTime()
   }
 
   const setProgress = (time: number, maxTime?: number) => {
     if (!playerState.musicInfo.id) return
+    positionGeneration++
     // console.log('setProgress', time, maxTime)
     setNowPlayTime(time)
     void setCurrentTime(time)

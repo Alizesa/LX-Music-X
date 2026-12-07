@@ -55,7 +55,21 @@ const harness = async(options = {}) => {
     getPosition: async() => options.getPosition ? options.getPosition() : position,
     getDuration: async() => 180,
     getState: async() => 'Paused',
-    remove: async indices => { for (const index of [...indices].sort((a, b) => b - a)) { nativeTracks.splice(index, 1); if (current >= index) current-- } },
+    remove: async indices => {
+      for (const index of [...indices].sort((a, b) => b - a)) {
+        if (index === current) continue // LocalPlayback.remove refuses to remove the current item.
+        nativeTracks.splice(index, 1)
+        if (current != null && current > index) current--
+      }
+    },
+    reset: async() => {
+      const track = current
+      current = known = null
+      position = 0
+      nativeTracks.length = 0
+      nativeCalls.push({ action: 'reset' })
+      emitNative('PlaybackTrackChanged', { track, nextTrack: null })
+    },
     addEventListener: (event, handler) => { if (!listeners.has(event)) listeners.set(event, []); listeners.get(event).push(handler); return { remove() {} } },
     registerPlaybackService: factory => { factory()() },
     updateNowPlayingMetadata: async() => {},

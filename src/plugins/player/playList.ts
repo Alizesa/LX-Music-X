@@ -9,6 +9,7 @@ import playerState from '@/store/player/state'
 const list: LX.Player.Track[] = []
 let playPromise = Promise.resolve()
 let actionId = 0
+let pendingLoad: (() => Promise<void>) | undefined
 
 export interface PlaybackRequest {
   isCurrent: () => boolean
@@ -22,6 +23,12 @@ const serializePlayback = async(work: () => Promise<void>) => {
   // 一次原生操作失败不能阻塞之后的切歌。
   playPromise = promise.catch(() => {})
   return promise
+}
+
+const drainPendingLoad = async() => {
+  const load = pendingLoad
+  pendingLoad = undefined
+  await load?.()
 }
 
 // 与 Android RemoteAudioProbe 的 USER_AGENT 保持一致，预加载也复用它。
@@ -152,56 +159,87 @@ export const updateMetaData = async(musicInfo: LX.Player.MusicInfo, isPlay: bool
   }
 }
 
+const discardStagedTracks = async(tracks: LX.Player.Track[]) => {
+  const ids = new Set(tracks.map(track => track.id))
+  const indexes = list.flatMap((track, index) => ids.has(track.id) ? [index] : [])
+  if (!indexes.length) return
+  await TrackPlayer.remove(indexes)
+  // Android remove() leaves whichever item is current. Check the actual queue:
+  // a stop or an automatic transition can have changed the current index.
+  const remaining = await TrackPlayer.getQueue() as LX.Player.Track[]
+  list.splice(0, list.length, ...remaining)
+  if (remaining.some(track => ids.has(track.id))) {
+    // The uncommitted load is current. No newer load can start until this rollback ends.
+    await TrackPlayer.reset()
+    list.length = 0
+    global.lx.playerTrackId = ''
+  }
+}
+
+const withStagedTracks = async(tracks: LX.Player.Track[], isCurrent: () => boolean, attach: (index: number) => Promise<boolean>) => {
+  await TrackPlayer.add(tracks)
+  list.push(...tracks)
+  let committed = false
+  try {
+    if (!isCurrent()) return
+    const queue = await TrackPlayer.getQueue() as LX.Player.Track[]
+    if (!isCurrent()) return
+    committed = await attach(queue.findIndex(track => track.id == tracks[0].id))
+  } finally {
+    if (!committed) await discardStagedTracks(tracks).catch(error => { console.warn('[Player] discard staged tracks:', error) })
+  }
+}
+
 export const initTrackInfo = async(musicInfo: LX.Player.PlayMusic, mInfo: LX.Player.MusicInfo, isCurrent = () => true) => serializePlayback(async() => {
   if (!isCurrent()) return
-  const tracks = buildTracks(musicInfo)
-  await TrackPlayer.add(tracks).then(() => list.push(...tracks))
-  if (!isCurrent()) return
-  const queue = await TrackPlayer.getQueue() as LX.Player.Track[]
-  if (!isCurrent()) return
-  await TrackPlayer.skip(queue.findIndex(t => t.id == tracks[0].id))
-  if (isCurrent()) delayUpdateMusicInfo(mInfo)
+  await withStagedTracks(buildTracks(musicInfo), isCurrent, async(index) => {
+    await TrackPlayer.skip(index)
+    if (!isCurrent()) return false
+    delayUpdateMusicInfo(mInfo)
+    return true
+  })
 })
 
 
 const handlePlayMusic = async(musicInfo: LX.Player.PlayMusic, url: string, time: number, request: PlaybackRequest) => {
-// console.log(tracks, time)
-  const tracks = buildTracks(musicInfo, url)
-  const track = tracks[0]
-  // await updateMusicInfo(track)
   const currentTrackIndex = await TrackPlayer.getCurrentTrack()
   if (!request.isCurrent()) return
-  await TrackPlayer.add(tracks).then(() => list.push(...tracks))
-  if (!request.isCurrent()) return
-  const queue = await TrackPlayer.getQueue() as LX.Player.Track[]
-  if (!request.isCurrent()) return
-  await TrackPlayer.skip(queue.findIndex(t => t.id == track.id))
-  if (!request.isCurrent()) return
-  await TrackPlayer.pause()
-  if (!request.isCurrent()) return
-  if (time || currentTrackIndex != null) {
-    await TrackPlayer.seekTo(time)
-    if (!request.isCurrent()) return
-  }
-  if (queue.length > 2) {
-    const count = queue.length - 2
-    await TrackPlayer.remove(Array.from({ length: count }, (_, i) => i))
-    list.splice(0, count)
-  }
-  if (!request.isCurrent()) return
-  // 完成所有装载操作后再检查意图，清理旧队列期间的恢复/暂停也必须生效。
-  if (request.shouldPlay()) await TrackPlayer.play()
-  if (request.isCurrent()) request.onReady?.()
+  await withStagedTracks(buildTracks(musicInfo, url), request.isCurrent, async index => {
+    await TrackPlayer.skip(index)
+    if (!request.isCurrent()) return false
+    await TrackPlayer.pause()
+    if (!request.isCurrent()) return false
+    if (time || currentTrackIndex != null) {
+      await TrackPlayer.seekTo(time)
+      if (!request.isCurrent()) return false
+    }
+    if (index > 0) {
+      await TrackPlayer.remove(Array.from({ length: index }, (_, i) => i))
+      list.splice(0, index)
+    }
+    if (!request.isCurrent()) return false
+    // 完成所有装载操作后再检查意图，清理旧队列期间的恢复/暂停也必须生效。
+    if (request.shouldPlay()) await TrackPlayer.play()
+    if (!request.isCurrent()) return false
+    request.onReady?.()
+    return true
+  })
 }
 export const playMusic = (musicInfo: LX.Player.PlayMusic, url: string, time: number, request: PlaybackRequest) => {
   const id = ++actionId
   const isCurrent = () => id === actionId && request.isCurrent()
-  void serializePlayback(async() => {
+  const schedule = !pendingLoad
+  pendingLoad = async() => {
     if (!isCurrent()) return
-    await handlePlayMusic(musicInfo, url, time, { ...request, isCurrent })
-  }).catch(error => {
-    if (isCurrent()) request.onError?.(error)
-  })
+    try {
+      await handlePlayMusic(musicInfo, url, time, { ...request, isCurrent })
+    } catch (error) {
+      if (isCurrent()) request.onError?.(error)
+    }
+  }
+  if (!schedule) return
+  // A blocked bridge call must not retain every subsequently superseded selection.
+  void serializePlayback(drainPendingLoad).catch(console.warn)
 }
 
 // let musicId = null
