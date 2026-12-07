@@ -1,11 +1,11 @@
 {
   "schemaVersion": 1,
   "versionCodeBase": 100000,
-  "sequence": 25,
+  "sequence": 26,
   "lastStableVersion": "1.9.6",
   "nextTargetVersion": "1.9.7",
   "branches": {
-    "Next": "344d31aab048b6857d5f78380c3c618977af6c0d",
+    "Next": "93da18ab6ca278706c18fc14812aca9f4203cf44",
     "master": "494be7a1bf062fb152bcce1c2e4567b09233561a"
   },
   "events": {},
@@ -410,6 +410,17 @@
         "desc": "- fix: refresh QQ Music membership after credential renewal (344d31aa)"
       },
       "publishedAt": "2026-12-03T10:26:28.953Z"
+    },
+    "Next/93da18ab6ca278706c18fc14812aca9f4203cf44": {
+      "branch": "Next",
+      "sourceSha": "93da18ab6ca278706c18fc14812aca9f4203cf44",
+      "before": "344d31aab048b6857d5f78380c3c618977af6c0d",
+      "channel": "next",
+      "sequence": 26,
+      "version": "1.9.7-next.26",
+      "versionCode": 100026,
+      "tag": "v1.9.7-next.26",
+      "status": "allocated"
     }
   },
   "channels": {
