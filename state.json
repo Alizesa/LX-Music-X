@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
   "versionCodeBase": 100000,
-  "sequence": 26,
-  "lastStableVersion": "1.9.6",
-  "nextTargetVersion": "1.9.7",
+  "sequence": 27,
+  "lastStableVersion": "1.9.7",
+  "nextTargetVersion": "1.9.8",
   "branches": {
     "Next": "93da18ab6ca278706c18fc14812aca9f4203cf44",
-    "master": "494be7a1bf062fb152bcce1c2e4567b09233561a"
+    "master": "93da18ab6ca278706c18fc14812aca9f4203cf44"
   },
   "events": {},
   "builds": {
@@ -426,6 +426,17 @@
         "desc": "- fix: coalesce history writes and reclaim obsolete list layouts (93da18ab)\n- fix: release abandoned player loads and bound progress polling (244fa8cb)\n- fix: settle cancelled dynamic cover prefetches (1a970c10)"
       },
       "publishedAt": "2026-12-07T05:07:18.157Z"
+    },
+    "master/93da18ab6ca278706c18fc14812aca9f4203cf44": {
+      "branch": "master",
+      "sourceSha": "93da18ab6ca278706c18fc14812aca9f4203cf44",
+      "before": "494be7a1bf062fb152bcce1c2e4567b09233561a",
+      "channel": "stable",
+      "sequence": 27,
+      "version": "1.9.7",
+      "versionCode": 100027,
+      "tag": "v1.9.7",
+      "status": "allocated"
     }
   },
   "channels": {
