@@ -1,14 +1,18 @@
 {
   "schemaVersion": 1,
   "channel": "stable",
-  "version": "1.9.6",
-  "versionCode": 100024,
-  "tag": "v1.9.6",
-  "sourceSha": "494be7a1bf062fb152bcce1c2e4567b09233561a",
-  "publishedAt": "2026-12-02T03:45:55.776Z",
-  "releaseUrl": "https://github.com/Alizesa/LX-Music-X/releases/tag/v1.9.6",
-  "desc": "- fix: preserve QQ download quality and isolate playback URL cache (494be7a1)\n- fix: refresh QQ Music membership at startup and on demand (fc0ed3c1)\n- feat: choose download quality per request and detect QQ Music membership for playback (8a173cb8)\n- fix: release covered search results and reuse playback navigation (5873a1f9)\n- fix: cancel abandoned QQ playlist reads and bound diagnostic log previews (58270259)\n- Improve FLAC frame and container compatibility and recover interrupted tag writes (64fa4fc4)",
+  "version": "1.9.7",
+  "versionCode": 100027,
+  "tag": "v1.9.7",
+  "sourceSha": "93da18ab6ca278706c18fc14812aca9f4203cf44",
+  "publishedAt": "2026-12-07T05:42:35.574Z",
+  "releaseUrl": "https://github.com/Alizesa/LX-Music-X/releases/tag/v1.9.7",
+  "desc": "- fix: coalesce history writes and reclaim obsolete list layouts (93da18ab)\n- fix: release abandoned player loads and bound progress polling (244fa8cb)\n- fix: settle cancelled dynamic cover prefetches (1a970c10)\n- fix: refresh QQ Music membership after credential renewal (344d31aa)",
   "history": [
+    {
+      "version": "1.9.6",
+      "desc": "- fix: preserve QQ download quality and isolate playback URL cache (494be7a1)\n- fix: refresh QQ Music membership at startup and on demand (fc0ed3c1)\n- feat: choose download quality per request and detect QQ Music membership for playback (8a173cb8)\n- fix: release covered search results and reuse playback navigation (5873a1f9)\n- fix: cancel abandoned QQ playlist reads and bound diagnostic log previews (58270259)\n- Improve FLAC frame and container compatibility and recover interrupted tag writes (64fa4fc4)"
+    },
     {
       "version": "1.9.5",
       "desc": "- fix: cancel Android background timer messages at their source (f08099c5)\n- perf: reuse bounded disk audio proofs only while the native spans match (56544668)\n- fix: retain queue deletion records only during playlist completion (19583b02)\n- fix: bound fragment journal recovery and back off failed cleanup (144bdfa0)\n- fix: withdraw cancelled download catalog lookups and release their consumers (53d81a66)\n- fix: release owned React Native response blobs on every exit (49a52e8a)\n- fix: cool down definitively rejected CDN targets without disabling proxies (37d57404)\n- fix: isolate waiter deadlines on shared audio probes (12be33a3)\n- fix: preserve relative QQ candidates and select only exact download tiers (68a97258)\n- fix: discard rejected QQ account redirect probes before fallback (5a29a4e4)\n- fix: keep sources eligible after probe transport errors (0f3afafb)\n- fix: revalidate complete player-cache bytes without contacting the CDN (70bd22a4)\n- fix: retain catalog duration through album and download fallback (11c1ac0d)\n- fix: verify FLAC frame bounds before accepting truncated downloads (1a4d7f3c)\n- fix: keep audio proxies eligible after CDN failures (3c365e99)\n- fix: support redirected audio sources (072c0b09)\n- fix: validate audio completeness across all music sources (23c9eb73)"
@@ -25,38 +29,38 @@
   "assets": [
     {
       "abi": "arm64-v8a",
-      "fileName": "lx-music-mobile-v1.9.6-arm64-v8a.apk",
-      "size": 25214404,
-      "sha256": "cbc329e70b263c3a36d93a18b782d76e896f95a3501a278fb106a990b003e066",
-      "url": "https://github.com/Alizesa/LX-Music-X/releases/download/v1.9.6/lx-music-mobile-v1.9.6-arm64-v8a.apk"
+      "fileName": "lx-music-mobile-v1.9.7-arm64-v8a.apk",
+      "size": 25232956,
+      "sha256": "b81485f2ee80698c66e7cd418df3dd00a51eb62433a40ad787c278a7d93d5183",
+      "url": "https://github.com/Alizesa/LX-Music-X/releases/download/v1.9.7/lx-music-mobile-v1.9.7-arm64-v8a.apk"
     },
     {
       "abi": "armeabi-v7a",
-      "fileName": "lx-music-mobile-v1.9.6-armeabi-v7a.apk",
-      "size": 20318797,
-      "sha256": "1b57b29242765caa50a90742013db40cb13bce55ef6597cbe25035b8d8effb70",
-      "url": "https://github.com/Alizesa/LX-Music-X/releases/download/v1.9.6/lx-music-mobile-v1.9.6-armeabi-v7a.apk"
+      "fileName": "lx-music-mobile-v1.9.7-armeabi-v7a.apk",
+      "size": 20337351,
+      "sha256": "731a5d0ca971058465bee6167d9eaa47b537be7126e7b7b7a143e0f9ef72b283",
+      "url": "https://github.com/Alizesa/LX-Music-X/releases/download/v1.9.7/lx-music-mobile-v1.9.7-armeabi-v7a.apk"
     },
     {
       "abi": "x86_64",
-      "fileName": "lx-music-mobile-v1.9.6-x86_64.apk",
-      "size": 25981341,
-      "sha256": "c7238948b1df9a9244dd14709cba489f606cb99993addfa8c3b7d6a99bcf881c",
-      "url": "https://github.com/Alizesa/LX-Music-X/releases/download/v1.9.6/lx-music-mobile-v1.9.6-x86_64.apk"
+      "fileName": "lx-music-mobile-v1.9.7-x86_64.apk",
+      "size": 25983515,
+      "sha256": "12ae6b1c99ea081c3b033faed32c515f8422cb68dc92e75483610f415e72f300",
+      "url": "https://github.com/Alizesa/LX-Music-X/releases/download/v1.9.7/lx-music-mobile-v1.9.7-x86_64.apk"
     },
     {
       "abi": "x86",
-      "fileName": "lx-music-mobile-v1.9.6-x86.apk",
-      "size": 25523936,
-      "sha256": "bd54e9c4356659ae3ae53602b402bedb84cb8be27cdb08885f06afb312d76ff4",
-      "url": "https://github.com/Alizesa/LX-Music-X/releases/download/v1.9.6/lx-music-mobile-v1.9.6-x86.apk"
+      "fileName": "lx-music-mobile-v1.9.7-x86.apk",
+      "size": 25526107,
+      "sha256": "6e6db0aa3deea7bb04157e81e8aaa2d0488f7961c7b954132dca111fb57c3e6e",
+      "url": "https://github.com/Alizesa/LX-Music-X/releases/download/v1.9.7/lx-music-mobile-v1.9.7-x86.apk"
     },
     {
       "abi": "universal",
-      "fileName": "lx-music-mobile-v1.9.6-universal.apk",
-      "size": 67872701,
-      "sha256": "b6cb21b92a5c507f740ee0eb98dd46b81a03804ebbf5084a493a65bb1d6942fd",
-      "url": "https://github.com/Alizesa/LX-Music-X/releases/download/v1.9.6/lx-music-mobile-v1.9.6-universal.apk"
+      "fileName": "lx-music-mobile-v1.9.7-universal.apk",
+      "size": 67891261,
+      "sha256": "87b08585241a8001920bf874a19247b131a23967899eca88f7099859deeb219e",
+      "url": "https://github.com/Alizesa/LX-Music-X/releases/download/v1.9.7/lx-music-mobile-v1.9.7-universal.apk"
     }
   ],
   "signingCertificateSha256": "37bf055966cdf9bb76a14f8298d9fe5898c264cd266997508f3bcac2e36c0814"
