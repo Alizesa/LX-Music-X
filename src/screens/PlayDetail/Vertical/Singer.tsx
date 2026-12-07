@@ -75,7 +75,14 @@ export default memo(({ componentId, active }: { componentId: string, active: boo
   const t = useI18n()
   const musicInfo = usePlayerMusicInfo()
   const playMusicInfo = usePlayMusicInfo()
-  const [list, setList] = useState<SingerRow[]>([])
+  const [{ list, layoutRevision }, setRows] = useState<{ list: SingerRow[], layoutRevision: number }>({ list: [], layoutRevision: 0 })
+  const setList = useCallback((next: SingerRow[]) => {
+    setRows(last => {
+      // Variable-height FlatList rows retain their measured keys until the list remounts.
+      const sameDataset = last.list.length === next.length && last.list.every((row, index) => row.name === next[index].name)
+      return { list: next, layoutRevision: sameDataset ? last.layoutRevision : last.layoutRevision + 1 }
+    })
+  }, [])
   // 初值就是 loading：这一页一露头就要去查，中间那一下别闪出「没有数据」
   const [status, setStatus] = useState<Status>('loading')
   // 每次请求发一个号，回来时号对不上，说明歌换了，这次结果作废。
@@ -132,7 +139,7 @@ export default memo(({ componentId, active }: { componentId: string, active: boo
       // 出错不写缓存，否则下次翻回来直接命中缓存，重试都救不回来
       setStatus('error')
     }
-  }, [])
+  }, [setList])
 
   // 只有真翻到这一页、而且歌确实换了才请求。PagerView 会把三页都挂上，挂载就发请求等于
   // 每次打开播放详情页都白打一次接口（这个分支有意压低对音源的请求量）
@@ -150,7 +157,7 @@ export default memo(({ componentId, active }: { componentId: string, active: boo
       return
     }
     void load(singers)
-  }, [active, singers, load])
+  }, [active, singers, load, setList])
 
   const handleRetry = useCallback(() => {
     if (singers.length) void load(singers)
@@ -246,6 +253,7 @@ export default memo(({ componentId, active }: { componentId: string, active: boo
   return (
     <View style={styles.container}>
       <FlatList
+        key={layoutRevision}
         data={list}
         style={styles.list}
         keyExtractor={row => row.name}

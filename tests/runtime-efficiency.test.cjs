@@ -140,11 +140,22 @@ const historyScreen = (read) => {
     '@/utils/hooks/useScreenVisible': { useScreenVisible: host.visible },
     '@/utils/hooks/useListScrollRestore': { useListScrollRestore: () => ({}) },
   }, { global: { app_event: events } }).default
+  let rows
   return {
     frame,
     events,
-    render: () => elements(host.render(frame, () => component({ componentId: 'history' })), 'FlatList')[0].props,
-    unmount: () => host.unmount(frame),
+    render: () => {
+      const tree = host.render(frame, () => component({ componentId: 'history' }))
+      const body = tree.props.children.find(node => typeof node?.type === 'function')
+      if (!body) {
+        if (rows) host.unmount(rows)
+        rows = undefined
+        return undefined
+      }
+      rows ??= host.frame()
+      return elements(host.render(rows, () => body.type(body.props)), 'FlatList')[0].props
+    },
+    unmount: () => { if (rows) host.unmount(rows); host.unmount(frame) },
   }
 }
 
@@ -158,7 +169,7 @@ test('history screens release hidden rows and a slow initial read cannot overwri
   await flush()
   assert.equal(h.render().data, latest)
   h.frame.visible = false
-  assert.equal(h.render().data.length, 0)
+  assert.equal(h.render(), undefined)
   assert.equal(h.events.listenerCount('playHistoryUpdate'), 0)
   h.events.emit('playHistoryUpdate', old)
   assert.equal(h.frame.dirty, false)
@@ -177,7 +188,7 @@ test('a late history read cannot restore rows after the screen hides', async() =
   h.render()
   gate.resolve([{ musicInfo: song(), playedAt: 1 }])
   await flush()
-  assert.equal(h.render().data.length, 0)
+  assert.equal(h.render(), undefined)
   h.unmount()
 })
 

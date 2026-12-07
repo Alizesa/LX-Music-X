@@ -660,6 +660,8 @@ let playHistorySummarySaving: Promise<void> | null = null
 let playHistorySummaryNeedsMigration = false
 let playHistoryDirty = false
 let playHistorySaveFailed = false
+let playHistoryWriting = false
+let playHistoryWriteDue = false
 const summarizePlayHistory = (history: LX.Player.PlayHistoryItem[]): PlayHistorySummary => {
   let qqSeed: PlayHistorySummary['qqSeed'] = null
   for (const item of history) {
@@ -689,24 +691,42 @@ const migratePlayHistorySummary = () => {
   })
   playHistorySummarySaving = saving
 }
-const savePlayHistoryThrottled = throttle((history: LX.Player.PlayHistoryItem[]) => {
-  const revision = playHistoryRevision
-  const snapshot = [...history]
-  // 正文和轻量索引共用一个原生事务；失败不能留下新 count 对着旧正文。
-  void saveDataMultiple([[playHistoryKey, snapshot], [playHistorySummaryKey, summarizePlayHistory(snapshot)]]).then(() => {
-    if (revision === playHistoryRevision) {
-      playHistoryDirty = false
-      playHistorySaveFailed = false
+const finishPlayHistoryWrite = (revision: number, saved: boolean) => {
+  if (revision !== playHistoryRevision) return
+  if (saved) playHistoryDirty = false
+  playHistorySaveFailed = !saved
+}
+const flushPlayHistoryWrites = async() => {
+  if (playHistoryWriting) return
+  playHistoryWriting = true
+  try {
+    while (playHistoryWriteDue) {
+      playHistoryWriteDue = false
+      if (!playHistoryCache || !playHistoryDirty || playHistorySaveFailed) continue
+      const revision = playHistoryRevision
+      const snapshot = [...playHistoryCache]
+      try {
+        // 正文和轻量索引共用一个原生事务；失败不能留下新 count 对着旧正文。
+        await saveDataMultiple([[playHistoryKey, snapshot], [playHistorySummaryKey, summarizePlayHistory(snapshot)]])
+        finishPlayHistoryWrite(revision, true)
+      } catch (error) {
+        finishPlayHistoryWrite(revision, false)
+        console.warn('[PlayHistory] save failed:', error)
+      }
     }
-  }).catch(error => {
-    if (revision === playHistoryRevision) playHistorySaveFailed = true
-    console.warn('[PlayHistory] save failed:', error)
-  })
+  } finally {
+    playHistoryWriting = false
+  }
+}
+const savePlayHistoryThrottled = throttle(() => {
+  // 排队时只留一个信号；真正获得写入权时再快照最新记录。
+  playHistoryWriteDue = true
+  void flushPlayHistoryWrites()
 }, 1000)
 const retryPlayHistorySave = () => {
   if (!playHistorySaveFailed || !playHistoryCache) return
   playHistorySaveFailed = false
-  savePlayHistoryThrottled(playHistoryCache)
+  savePlayHistoryThrottled()
 }
 const readPlayHistory = async(retain: boolean) => {
   retryPlayHistorySave()
@@ -771,7 +791,7 @@ export const savePlayHistory = async(history: LX.Player.PlayHistoryItem[]) => {
   playHistorySummaryNeedsMigration = false
   playHistoryDirty = true
   playHistorySaveFailed = false
-  savePlayHistoryThrottled(history)
+  savePlayHistoryThrottled()
 }
 export const getQQMusicCookie = async() => {
   const cookie = await getSecureItem(qqMusicCookieKey)

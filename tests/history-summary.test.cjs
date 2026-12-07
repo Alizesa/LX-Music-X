@@ -85,6 +85,58 @@ test('failed atomic history writes keep the old durable summary and retry the fu
   assert.equal(await h.createData().getPlayHistoryCount(), 2)
 })
 
+test('slow history persistence writes only the active snapshot and the newest pending one', async() => {
+  const h = harness([])
+  const blocked = deferred()
+  const commit = h.native.multiSet
+  let attempts = 0
+  h.native.multiSet = async entries => {
+    if (++attempts === 1) await blocked.promise
+    await commit(entries)
+  }
+  const rows = Array.from({ length: 299 }, (_, index) => item(String(index)))
+  for (let index = 0; index < 40; index++) {
+    await h.api.savePlayHistory([item(`latest-${index}`, 'tx', { id: String(index + 1) }), ...rows])
+    await h.run()
+  }
+  assert.equal(attempts, 1)
+  assert.equal((await h.api.getPlayHistory())[0].musicInfo.id, 'latest-39')
+  blocked.resolve()
+  await flush()
+  assert.equal(attempts, 2)
+  assert.deepEqual(h.writes.map(entries => {
+    const writes = new Map(entries)
+    const body = JSON.parse(writes.get(historyKey))
+    const summary = JSON.parse(writes.get(summaryKey))
+    assert.equal(summary.count, body.length)
+    assert.equal(summary.qqSeed.id, body[0].musicInfo.meta.id)
+    return body[0].musicInfo.id
+  }), ['latest-0', 'latest-39'])
+  assert.equal((await h.createData().getPlayHistoryQQSeed()).id, '40')
+})
+
+test('a failed superseded history write does not suppress delivery of the newest snapshot', async() => {
+  const h = harness([])
+  const blocked = deferred()
+  const commit = h.native.multiSet
+  let attempts = 0
+  h.native.multiSet = async entries => {
+    if (++attempts === 1) await blocked.promise
+    await commit(entries)
+  }
+  await h.api.savePlayHistory([item('first')])
+  await h.run()
+  await h.api.savePlayHistory([item('stale')])
+  await h.run()
+  await h.api.savePlayHistory([item('latest'), item('second')])
+  await h.run()
+  blocked.reject(new Error('temporary storage failure'))
+  await flush()
+  assert.equal(attempts, 2)
+  assert.equal((await h.createData().getPlayHistory())[0].musicInfo.id, 'latest')
+  assert.equal(await h.createData().getPlayHistoryCount(), 2)
+})
+
 test('a failed migration remains retryable without rereading the full body', async() => {
   const h = harness([[historyKey, JSON.stringify([item('old')])]])
   const commit = h.native.multiSet
