@@ -4,7 +4,7 @@ import { type Line, type LyricWord, useLrcPlay, useLrcSet, useLrcWordClock } fro
 import { createStyle } from '@/utils/tools'
 import { useTheme } from '@/store/theme/hook'
 import { useSettingValue } from '@/store/setting/hook'
-import { AnimatedColorText } from '@/components/common/Text'
+import Text, { AnimatedColorText } from '@/components/common/Text'
 import { setSpText } from '@/utils/pixelRatio'
 import PlayLine from './PlayLine'
 import { useLyricScroll } from './useLyricScroll'
@@ -50,6 +50,20 @@ const mixColor = (from: string, to: string, progress: number) => {
   return `rgba(${channel(0)}, ${channel(1)}, ${channel(2)}, ${(start[3] + (end[3] - start[3]) * progress).toFixed(3)})`
 }
 
+// 未播放与当前行颜色相同（或几乎相同）时颜色插值看不出来，参考 Motify 用下划线标记已唱进度。
+const needsWordUnderline = (from: string, to: string) => {
+  if (from.trim() === to.trim()) return true
+  const start = parseColor(from)
+  const end = parseColor(to)
+  if (!start || !end) return false
+  return Math.max(
+    Math.abs(start[0] - end[0]),
+    Math.abs(start[1] - end[1]),
+    Math.abs(start[2] - end[2]),
+    Math.abs(start[3] - end[3]) * 255,
+  ) < 24
+}
+
 const WordLine = ({ words, activeColors, inactiveColors, size, textAlign, lineHeight }: {
   words: LyricWord[]
   activeColors: LrcColors
@@ -59,12 +73,13 @@ const WordLine = ({ words, activeColors, inactiveColors, size, textAlign, lineHe
   lineHeight: number
 }) => {
   const time = useLrcWordClock()
+  const useUnderline = needsWordUnderline(inactiveColors.color, activeColors.color)
   return (
-    <AnimatedColorText style={{
+    <Text style={{
       ...styles.lineText,
       textAlign,
       lineHeight,
-    }} textBreakStrategy="simple" color={inactiveColors.color} opacity={1} size={size}>
+    }} textBreakStrategy="simple" color={inactiveColors.color} size={size}>
       {
         words.map((word, index) => {
           const duration = word.end - word.start
@@ -74,10 +89,17 @@ const WordLine = ({ words, activeColors, inactiveColors, size, textAlign, lineHe
           const color = progress >= 1
             ? activeColors.color
             : progress <= 0 ? inactiveColors.color : mixColor(inactiveColors.color, activeColors.color, progress)
-          return <RNText key={index} style={{ color }}>{word.text}</RNText>
+          return (
+            <RNText
+              key={index}
+              style={useUnderline && progress > 0
+                ? { color, textDecorationLine: 'underline', textDecorationColor: color }
+                : { color }}
+            >{word.text}</RNText>
+          )
         })
       }
-    </AnimatedColorText>
+    </Text>
   )
 }
 
