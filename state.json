@@ -674,7 +674,8 @@
   },
   "promotionLock": {
     "owner": "51071859035/1/70d46796-a712-4257-aad7-ca5e5c2b49fb",
-    "expiresAt": 1797947542056,
-    "protocol": 2
+    "expiresAt": 1797947548499,
+    "protocol": 2,
+    "writeExpiresAt": 1797947548499
   }
 }
