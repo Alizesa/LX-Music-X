@@ -1,11 +1,11 @@
 {
   "schemaVersion": 1,
   "versionCodeBase": 100000,
-  "sequence": 30,
+  "sequence": 31,
   "lastStableVersion": "1.9.7",
   "nextTargetVersion": "1.9.8",
   "branches": {
-    "Next": "bffc8ebfa21d91983731d18734d2f0e664a6e8b9",
+    "Next": "dd21addcb283d3a3f48b8507febaeec07c7afb17",
     "master": "93da18ab6ca278706c18fc14812aca9f4203cf44"
   },
   "events": {},
@@ -487,6 +487,17 @@
         "desc": "- fix: narrow parsed word map for type check (bffc8ebf)\n- fix: release parsed word lyrics when hidden (cd4e9cb9)\n- feat: add word-by-word lyric mode setting (10aee4ae)"
       },
       "publishedAt": "2026-12-22T14:37:17.504Z"
+    },
+    "Next/dd21addcb283d3a3f48b8507febaeec07c7afb17": {
+      "branch": "Next",
+      "sourceSha": "dd21addcb283d3a3f48b8507febaeec07c7afb17",
+      "before": "bffc8ebfa21d91983731d18734d2f0e664a6e8b9",
+      "channel": "next",
+      "sequence": 31,
+      "version": "1.9.8-next.31",
+      "versionCode": 100031,
+      "tag": "v1.9.8-next.31",
+      "status": "allocated"
     }
   },
   "channels": {
