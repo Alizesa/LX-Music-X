@@ -299,6 +299,36 @@ test('word clock advances with playback, pauses, and resumes from a seek', async
   assert.equal(h.tasks.size, 0)
 })
 
+test('hidden word-timed lyrics release parsed word ranges', () => {
+  const result = spawnSync(process.execPath, ['--expose-gc', '-e', `
+    const assert = require('node:assert/strict')
+    const { harness, lyrics, flush } = require('./tests/helpers/lyric-runtime.cjs')
+    ;(async () => {
+      const h = await harness()
+      const frame = h.frame()
+      const base = lyrics(500)
+      const wordLyric = base.split('\\n').map(line => line.replace(/^(\\[[^\\]]+])/, '$1<0,500>')).join('\\n')
+      h.api.setLyric(base, '', '', wordLyric)
+      await flush()
+      h.render(frame)
+      let view = h.render(frame)
+      const grouped = new WeakRef(view.lines[0].words)
+      const source = new WeakRef(view.lines)
+      assert.ok(grouped.deref().length)
+      view = null
+      frame.visible = false
+      h.render(frame)
+      global.keepMountedLyric = { h, frame }
+      for (let i = 0; i < 12; i++) { await flush(); global.gc() }
+      assert.equal(h.parser().lines.length, 0)
+      assert.equal(grouped.deref() === undefined, true, 'hidden word ranges must be released')
+      assert.equal(source.deref() === undefined, true, 'hidden lyric rows must be released')
+      h.host.unmount(frame)
+    })().catch(error => { console.error(error); process.exitCode = 1 })
+  `], { cwd: process.cwd(), encoding: 'utf8', timeout: 20000 })
+  assert.equal(result.status, 0, result.stderr || result.stdout)
+})
+
 test('untimed lyrics render as a static list without scheduling playback', async() => {
   const h = await harness({ scroll: true }); const frame = h.frame()
   h.api.setLyric('第一行\n第二行')

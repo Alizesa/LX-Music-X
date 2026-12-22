@@ -25,7 +25,7 @@ let lyricText = ''
 let translationText = ''
 let romaText = ''
 let wordLyricText = ''
-let parsedWordMap = new Map<number, LyricWord[]>()
+let parsedWordMap: Map<number, LyricWord[]> | null = null
 let lyricOffset = 0
 let showTranslation = false
 let showRoma = false
@@ -82,7 +82,7 @@ const parseWordLyrics = (text: string) => {
 }
 
 const attachWords = (lines: Lines): Line[] => {
-  if (!parsedWordMap.size || !lines.length) return lines as Line[]
+  if (!parsedWordMap?.size || !lines.length) return lines as Line[]
   return lines.map(line => {
     const words = parsedWordMap.get(line.time)
     if (!words?.length) return line as Line
@@ -140,6 +140,7 @@ const ensureParsed = () => {
   const staticLines = buildStaticLines()
   if (staticLines) {
     staticMode = true
+    parsedWordMap = null
     parser?.pause()
     parser?.setLyric('', [])
     currentLines = staticLines
@@ -149,6 +150,7 @@ const ensureParsed = () => {
     return
   }
   staticMode = false
+  parsedWordMap = parseWordLyrics(wordLyricText)
   const extended: string[] = []
   if (showTranslation && translationText) extended.push(translationText)
   if (showRoma && romaText) extended.push(romaText)
@@ -157,6 +159,7 @@ const ensureParsed = () => {
 const clearParsed = () => {
   parser?.pause()
   staticMode = false
+  parsedWordMap = null
   parser?.setLyric('', [])
   parsed = false
   currentLines = EMPTY_LINES
@@ -215,7 +218,7 @@ export const setLyric = (lyric: string, translation = '', romalrc = '', wordLyri
   translationText = translation
   romaText = romalrc
   wordLyricText = wordLyric
-  parsedWordMap = parseWordLyrics(wordLyricText)
+  parsedWordMap = null
   const offsetMatch = /\[offset:\s*([+-]?\d+)\s*\]/i.exec(lyric)
   lyricOffset = offsetMatch ? Number(offsetMatch[1]) : 0
   parsed = false
