@@ -162,11 +162,12 @@ test('a valid lyric without translation does not trigger an unnecessary fallback
   assert.equal(h.requests.length, 1)
 })
 
-test('untimed plain-text lyrics are kept with a synthesized timeline', async() => {
+test('untimed plain-text lyrics are kept for static display', async() => {
   const h = sdkHarness(() => appReply({ lyric: Buffer.from('第一行\n第二行').toString('base64') }))
-  const info = await h.sdk.getLyric({ ...song, interval: '00:04' }).promise
-  assert.equal(info.lyric, '[00:00.000]第一行\n[00:02.000]第二行')
+  const info = await h.sdk.getLyric(song).promise
+  assert.equal(info.lyric, '第一行\n第二行')
   assert.equal(info.lxlyric, '')
+  assert.equal(info.isUnsynced, true)
   assert.equal(h.requests.length, 1)
 })
 
@@ -174,8 +175,9 @@ test('untimed plain-text web fallback lyrics are also usable', async() => {
   const h = sdkHarness(index => index === 0
     ? appReply({ lyric: '[offset:10]' })
     : reply({ code: 0, lyric: '第一行\n第二行' }))
-  const info = await h.sdk.getLyric({ ...song, interval: '00:04' }).promise
-  assert.equal(info.lyric, '[00:00.000]第一行\n[00:02.000]第二行')
+  const info = await h.sdk.getLyric(song).promise
+  assert.equal(info.lyric, '第一行\n第二行')
+  assert.equal(info.isUnsynced, true)
   assert.equal(info.qqLyricVersion, 0)
   assert.equal(h.requests.length, 2)
 })
@@ -293,6 +295,16 @@ test('a current QQ cache with no translation remains reusable', async() => {
   const h = cacheHarness({ cached: { ...newLyrics, tlyric: '' } })
   assert.equal((await h.get()).tlyric, '')
   assert.equal(h.requests(), 0)
+})
+
+test('unsynced plain lyrics pass core validation and are reused from cache', async() => {
+  const unsynced = { lyric: '第一行\n第二行', tlyric: '', rlyric: '', lxlyric: '', isUnsynced: true, qqLyricVersion: constants.QQ_LYRIC_CACHE_VERSION }
+  const h = cacheHarness({ cached: null, fetchLyrics: async() => copy(unsynced) })
+  assert.equal((await h.get()).lyric, unsynced.lyric)
+  await flush()
+  assert.deepEqual(h.cached(), unsynced)
+  assert.equal((await h.get()).lyric, unsynced.lyric)
+  assert.equal(h.requests(), 1)
 })
 
 test('old QQ caches with partial translations are also upgraded', async() => {

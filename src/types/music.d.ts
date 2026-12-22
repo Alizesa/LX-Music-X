@@ -103,6 +103,8 @@ declare namespace LX {
       rlyric?: string | null
       // 逐字歌词
       lxlyric?: string | null
+      // 无时间轴的纯文本歌词，直接展示而不逐句同步
+      isUnsynced?: boolean
       // QQ 歌词接口与解析版本，用于重新获取旧版丢失翻译的缓存
       qqLyricVersion?: number
     }

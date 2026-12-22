@@ -30,6 +30,8 @@ interface MatchingTask {
 }
 const getOtherSourcePromises = new Map<string, MatchingTask>()
 export const existTimeExp = /\[\d{1,2}:.*\d{1,4}\]/
+export const isUsableLyricInfo = (lyricInfo: Pick<LX.Music.LyricInfo, 'lyric' | 'isUnsynced'>) =>
+  lyricInfo.isUnsynced ? !!lyricInfo.lyric?.trim() : existTimeExp.test(lyricInfo.lyric ?? '')
 const otherSourceCache = new Map<string, LX.Music.MusicInfoOnline[]>()
 let otherSourceGeneration = 0
 const getSourceSdk = (source: LX.OnlineSource) => {
@@ -132,6 +134,7 @@ export const buildLyricInfo = async(lyricInfo: MakeOptional<LX.Player.LyricInfo,
       tlyric: lyricInfo.tlyric,
       rlyric: lyricInfo.rlyric,
       lxlyric: lyricInfo.lxlyric,
+      isUnsynced: lyricInfo.isUnsynced,
     },
   } = lyricInfo
   if (!settingState.setting['player.isS2t']) {
@@ -151,10 +154,10 @@ export const isLyricCacheStale = (musicInfo: LX.Music.MusicInfo, lyricInfo: Pick
 
 export const getCachedLyricInfo = async(musicInfo: LX.Music.MusicInfo, allowStale = false, signal?: AbortSignal): Promise<LX.Player.LyricInfo | null> => {
   const lrcInfo = await waitForPromise(getStoreLyric(musicInfo), signal)
-  if (lrcInfo.isEdited && existTimeExp.test(lrcInfo.lyric)) return lrcInfo
+  if (lrcInfo.isEdited && isUsableLyricInfo(lrcInfo)) return lrcInfo
   if (!allowStale && isLyricCacheStale(musicInfo, lrcInfo)) return null
   // lrcInfo = {}
-  if (existTimeExp.test(lrcInfo.lyric) && lrcInfo.tlyric != null) {
+  if (isUsableLyricInfo(lrcInfo) && lrcInfo.tlyric != null) {
     if (lrcInfo.rlyric == null) {
       if (!['wy', 'kg'].includes(musicInfo.source)) return lrcInfo
     } else return lrcInfo
@@ -624,7 +627,7 @@ export const getOnlineOtherSourceLyricInfo = async({ musicInfos, onToggleSource,
     reqPromise = Promise.reject(err)
   }
   return waitForPromise(reqPromise, signal).then(async(lyricInfo: LX.Music.LyricInfo) => {
-    return existTimeExp.test(lyricInfo.lyric) ? {
+    return isUsableLyricInfo(lyricInfo) ? {
       lyricInfo,
       musicInfo,
       isFromCache: false,
@@ -661,7 +664,7 @@ export const handleGetOnlineLyricInfo = async({ musicInfo, onToggleSource, isRef
     reqPromise = Promise.reject(err)
   }
   return waitForPromise(reqPromise, signal).then(async(lyricInfo: LX.Music.LyricInfo) => {
-    return existTimeExp.test(lyricInfo.lyric) ? {
+    return isUsableLyricInfo(lyricInfo) ? {
       musicInfo,
       lyricInfo,
       isFromCache: false,

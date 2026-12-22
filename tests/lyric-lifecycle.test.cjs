@@ -251,6 +251,25 @@ test('native desktop lyric playback continues independently of absent JS page co
   assert.deepEqual(calls, [['play', 9000], ['pause']])
 })
 
+test('untimed lyrics render as a static list without scheduling playback', async() => {
+  const h = await harness({ scroll: true }); const frame = h.frame()
+  h.api.setLyric('第一行\n第二行')
+  h.api.play(0)
+  const view = h.render(frame)
+  await flush()
+  assert.equal(view.lines.length, 2)
+  assert.equal(view.lines[0].text, '第一行')
+  assert.equal(view.lines[1].text, '第二行')
+  assert.equal(view.lines[0].time < 0, true)
+  assert.equal(view.lines[1].time < 0, true)
+  assert.equal(view.current.line, -1)
+  assert.equal(view.scroll.ready, true)
+  h.advance(64)
+  assert.equal(h.tasks.size, 0)
+  assert.equal(h.parser()?.lines.length ?? 0, 0)
+  h.host.unmount(frame)
+})
+
 test('lyrics arriving after playback is paused align and become visible without another play event', async() => {
   const h = await harness({ scroll: true }); const frame = h.frame()
   h.setPosition(15000)

@@ -36,6 +36,7 @@ const createScrollController = (
 
 export const useLyricScroll = (lyricLines: Line[], line: number, showProgress: boolean) => {
   const visible = useScreenVisible()
+  const unsynced = lyricLines.length > 0 && lyricLines[0].time < 0
   const flatListRef = useRef<FlatList<Line>>(null)
   const playLineRef = useRef<PlayLineType>(null)
   const scrollInfoRef = useRef<NativeScrollEvent | null>(null)
@@ -78,8 +79,8 @@ export const useLyricScroll = (lyricLines: Line[], line: number, showProgress: b
     playLineRef.current?.updateLyricLines(lines)
     playLineRef.current?.updateLayoutInfo(layoutRef.current)
     // 重新订阅时等待当前位置校准，避免先显示第 0 行再跳到当前句。
-    controller.update({ lines, line, visible: visible && line >= 0 })
-  }, [controller, line, lyricLines, visible, layoutId])
+    controller.update({ lines, line, visible: visible && line >= 0 && !unsynced })
+  }, [controller, line, lyricLines, visible, layoutId, unsynced])
 
   useEffect(() => {
     if (!visible) return
@@ -137,7 +138,7 @@ export const useLyricScroll = (lyricLines: Line[], line: number, showProgress: b
   return {
     flatListRef,
     playLineRef,
-    ready: !lyricLines.length || positionedLines === lyricLines,
+    ready: unsynced || !lyricLines.length || positionedLines === lyricLines,
     handleScroll,
     handleCellLayout,
     handleCellUnmount,

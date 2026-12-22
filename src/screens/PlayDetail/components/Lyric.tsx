@@ -80,13 +80,15 @@ const lineKey: FlatListType['keyExtractor'] = (_item, index) => String(index)
 export default ({ fontSizeSetting }: { fontSizeSetting: FontSizeSetting }) => {
   const lyricLines = useLrcSet()
   const { line } = useLrcPlay()
+  const unsynced = lyricLines.length > 0 && lyricLines[0].time < 0
+  const activeLine = unsynced ? -1 : line
   const isShowLyricProgressSetting = useSettingValue('playDetail.isShowLyricProgressSetting')
   const {
     flatListRef, playLineRef, ready,
     handleScroll, handleCellLayout, handleCellUnmount, handleSpaceLayout, handleLayout, handlePlayLine,
     handleScrollBeginDrag, handleScrollEndDrag, handleMomentumScrollBegin, handleMomentumScrollEnd,
     handleScrollToIndexFailed, handleContentSizeChange,
-  } = useLyricScroll(lyricLines, line, isShowLyricProgressSetting)
+  } = useLyricScroll(lyricLines, unsynced ? -1 : line, !unsynced && isShowLyricProgressSetting)
 
   const CellRendererComponent = useMemo(() => {
     const Cell = ({ index, item, cellKey, ...props }: CellProps) => {
@@ -102,7 +104,7 @@ export default ({ fontSizeSetting }: { fontSizeSetting: FontSizeSetting }) => {
 
   const renderItem: FlatListType['renderItem'] = ({ item, index }) => {
     return (
-      <LrcLine fontSizeSetting={fontSizeSetting} line={item} lineNum={index} activeLine={line} />
+      <LrcLine fontSizeSetting={fontSizeSetting} line={item} lineNum={index} activeLine={activeLine} />
     )
   }
 
@@ -121,8 +123,8 @@ export default ({ fontSizeSetting }: { fontSizeSetting: FontSizeSetting }) => {
         style={[styles.container, { opacity: ready ? 1 : 0 }]}
         ref={flatListRef}
         showsVerticalScrollIndicator={false}
-        ListHeaderComponent={spaceComponent}
-        ListFooterComponent={spaceComponent}
+        ListHeaderComponent={unsynced ? null : spaceComponent}
+        ListFooterComponent={unsynced ? null : spaceComponent}
         onScrollBeginDrag={handleScrollBeginDrag}
         onScrollEndDrag={handleScrollEndDrag}
         onMomentumScrollBegin={handleMomentumScrollBegin}
@@ -134,7 +136,7 @@ export default ({ fontSizeSetting }: { fontSizeSetting: FontSizeSetting }) => {
         onScrollToIndexFailed={handleScrollToIndexFailed}
         onScroll={handleScroll}
       />
-      { isShowLyricProgressSetting ? <PlayLine ref={playLineRef} onPlayLine={handlePlayLine} /> : null }
+      { isShowLyricProgressSetting && !unsynced ? <PlayLine ref={playLineRef} onPlayLine={handlePlayLine} /> : null }
     </>
   )
 }

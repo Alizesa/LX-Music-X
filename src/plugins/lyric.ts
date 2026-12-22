@@ -21,21 +21,43 @@ let showRoma = false
 let playing = false
 let observing = false
 let parsed = false
+let staticMode = false
 let revision = 0
 let position = 0
 let positionAt = 0
 let rate = 1
 let readPosition: (() => Promise<number>) | undefined
 
+const hasTimedLyric = (text: string) => /\[\d{1,3}(?::\d{1,3}){1,2}(?:\.\d{1,3})?\]/.test(text)
+const splitPlainLines = (text: string) => text.replace(/\r/g, '').split('\n').map(line => line.trim()).filter(Boolean)
+const buildStaticLines = (): Lines | null => {
+  if (!lyricText || hasTimedLyric(lyricText)) return null
+  const texts = splitPlainLines(lyricText)
+  if (!texts.length) return null
+  const translations = showTranslation && translationText && !hasTimedLyric(translationText) ? splitPlainLines(translationText) : []
+  const roma = showRoma && romaText && !hasTimedLyric(romaText) ? splitPlainLines(romaText) : []
+  // 纯文本歌词没有时间轴：用负数时间标记为静态歌词，不参与逐句高亮和自动滚动。
+  return texts.map((text, index) => ({
+    time: -1,
+    text,
+    extendedLyrics: [
+      translations.length === texts.length ? translations[index] : '',
+      roma.length === texts.length ? roma[index] : '',
+    ].filter(Boolean),
+  }))
+}
+
 const currentPosition = () => position + (playing ? Math.max(0, Date.now() - positionAt) * rate : 0)
 const getParser = () => {
   parser ??= new Lyric({
     offset: 100,
     onPlay(line, text) {
+      if (staticMode) return
       currentLine = { line, text }
       for (const hook of playHooks) hook(line, text)
     },
     onSetLyric(lines) {
+      if (staticMode) return
       currentLines = lines.length ? lines : EMPTY_LINES
       currentLine = EMPTY_LINE
       for (const hook of playHooks) hook(-1, '')
@@ -47,6 +69,18 @@ const getParser = () => {
 const ensureParsed = () => {
   if (parsed) return
   parsed = true
+  const staticLines = buildStaticLines()
+  if (staticLines) {
+    staticMode = true
+    parser?.pause()
+    parser?.setLyric('', [])
+    currentLines = staticLines
+    currentLine = EMPTY_LINE
+    for (const hook of playHooks) hook(-1, '')
+    for (const hook of setLyricHooks) hook(currentLines)
+    return
+  }
+  staticMode = false
   const extended: string[] = []
   if (showTranslation && translationText) extended.push(translationText)
   if (showRoma && romaText) extended.push(romaText)
@@ -54,6 +88,7 @@ const ensureParsed = () => {
 }
 const clearParsed = () => {
   parser?.pause()
+  staticMode = false
   parser?.setLyric('', [])
   parsed = false
   currentLines = EMPTY_LINES
@@ -63,6 +98,7 @@ const applyPosition = (time: number) => {
   position = Math.max(0, time)
   positionAt = Date.now()
   ensureParsed()
+  if (staticMode) return
   getParser().play(position)
   if (!playing) getParser().pause()
 }

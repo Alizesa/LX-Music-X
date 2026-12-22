@@ -33,22 +33,6 @@ export const decodeLyric = async(lrc, tlrc, rlrc, signal) => {
   return { lyric, tlyric, rlyric }
 }
 
-const parseDurationMs = interval => {
-  if (typeof interval == 'number') return Number.isFinite(interval) && interval > 0 ? interval * 1000 : 0
-  if (typeof interval != 'string') return 0
-  const parts = interval.trim().split(':')
-  if (!parts.length || parts.length > 3) return 0
-  let ms = 0
-  let unit = 1000
-  for (let i = parts.length - 1; i >= 0; i--) {
-    const value = Number(parts[i])
-    if (!Number.isFinite(value)) return 0
-    ms += value * unit
-    unit *= 60
-  }
-  return ms
-}
-
 const parseTools = {
   rxps: {
     lineTime: /^\[(\d+),\d+\]/,
@@ -132,14 +116,10 @@ const parseTools = {
   },
   /**
    * QQ 部分歌曲只返回不带时间轴的纯文本歌词。
-   * 按歌曲时长均匀补上时间轴，保证现有播放器能显示（只是不逐句同步）。
+   * 直接保留原文交给播放器按纯文本歌词展示，不伪造时间轴逐句同步。
    */
-  buildUnsyncedLyric(raw, durationMs) {
-    const lines = this.parsePlainLines(raw)
-    if (!lines.length) return ''
-    const duration = Number(durationMs)
-    const step = Number.isFinite(duration) && duration > 0 ? Math.max(1, Math.floor(duration / lines.length)) : 1000
-    return lines.map((text, index) => `${this.msFormat(index * step)}${text}`).join('\n')
+  buildPlainLyric(raw) {
+    return this.parsePlainLines(raw).join('\n')
   },
   fixExtendedLyricTimeTags(extended, original) {
     const translated = this.parseLrc(extended).filter(line => line.text && !/^\/+$/u.test(line.text))
@@ -162,7 +142,7 @@ const parseTools = {
     }
     return lines.join('\n')
   },
-  parse(lrc, tlrc, rlrc, durationMs) {
+  parse(lrc, tlrc, rlrc) {
     const info = {
       lyric: '',
       tlyric: '',
@@ -174,10 +154,11 @@ const parseTools = {
       const rawLyric = this.removeTag(lrc)
       Object.assign(info, this.parseLyric(rawLyric))
       if (!/\[\d+:\d{2}\.\d{3}\]/.test(info.lyric)) {
-        const unsynced = this.buildUnsyncedLyric(rawLyric, durationMs)
-        if (unsynced) {
-          info.lyric = unsynced
+        const plain = this.buildPlainLyric(rawLyric)
+        if (plain) {
+          info.lyric = plain
           info.lxlyric = ''
+          info.isUnsynced = true
         }
       }
     }
@@ -195,13 +176,12 @@ const LYRIC_HEADERS = {
 }
 
 export default {
-  async parseLyric(lrc, tlrc, rlrc, signal = this.requestSignal, durationMs) {
+  async parseLyric(lrc, tlrc, rlrc, signal = this.requestSignal) {
     const { lyric, tlyric, rlyric } = await decodeLyric(lrc, tlrc, rlrc, signal)
     throwIfAborted(signal)
-    return parseTools.parse(lyric, tlyric, rlyric, durationMs)
+    return parseTools.parse(lyric, tlyric, rlyric)
   },
   getLyric(mInfo) {
-    const durationMs = parseDurationMs(mInfo?.interval)
     let cancelled = false
     let pendingRequest = null
     const throwIfCancelled = () => {
@@ -242,9 +222,9 @@ export default {
           })
           if (body?.code !== 0 || body.req?.code !== 0) throw new Error('Get lyric failed')
           const data = body.req.data
-          const info = await this.parseLyric(data?.lyric || data?.qrc, data?.trans, data?.roma, undefined, durationMs)
+          const info = await this.parseLyric(data?.lyric || data?.qrc, data?.trans, data?.roma)
           throwIfCancelled()
-          if (/\[\d+:\d{2}\.\d{3}\]/.test(info.lyric)) return info
+          if (info.isUnsynced || /\[\d+:\d{2}\.\d{3}\]/.test(info.lyric)) return info
         } catch (error) {
           throwIfCancelled()
           if (!songmid) throw error
@@ -254,9 +234,9 @@ export default {
         if (!songmid) throw new Error('Get lyric failed')
         const body = await request(`${WEB_LYRIC_URL}?songmid=${encodeURIComponent(songmid)}&format=json&nobase64=1`)
         if (body?.code !== 0) throw new Error('Get lyric failed')
-        const info = await this.parseLyric(body.lyric, body.trans, body.roma, undefined, durationMs)
+        const info = await this.parseLyric(body.lyric, body.trans, body.roma)
         throwIfCancelled()
-        if (!/\[\d+:\d{2}\.\d{3}\]/.test(info.lyric)) throw new Error('Get lyric failed')
+        if (!info.isUnsynced && !/\[\d+:\d{2}\.\d{3}\]/.test(info.lyric)) throw new Error('Get lyric failed')
         // 网页接口的内容可能缺翻译/逐字时间，只作临时缓存；下次加载仍可重试主接口。
         return { ...info, qqLyricVersion: 0 }
       })().catch(error => {
