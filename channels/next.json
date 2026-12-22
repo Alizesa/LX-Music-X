@@ -1,14 +1,18 @@
 {
   "schemaVersion": 1,
   "channel": "next",
-  "version": "1.9.8-next.31",
-  "versionCode": 100031,
-  "tag": "v1.9.8-next.31",
-  "sourceSha": "dd21addcb283d3a3f48b8507febaeec07c7afb17",
-  "publishedAt": "2026-12-22T15:19:40.682Z",
-  "releaseUrl": "https://github.com/Alizesa/LX-Music-X/releases/tag/v1.9.8-next.31",
-  "desc": "- fix: keep word lyric progress visible with matching colors (dd21addc)",
+  "version": "1.9.8-next.32",
+  "versionCode": 100032,
+  "tag": "v1.9.8-next.32",
+  "sourceSha": "5d922ac8ba990e1c60f912ca91b97e0b61dc444d",
+  "publishedAt": "2026-12-22T15:32:57.649Z",
+  "releaseUrl": "https://github.com/Alizesa/LX-Music-X/releases/tag/v1.9.8-next.32",
+  "desc": "- fix: use configured lyric colors and opacity for word progress (5d922ac8)",
   "history": [
+    {
+      "version": "1.9.8-next.31",
+      "desc": "- fix: keep word lyric progress visible with matching colors (dd21addc)"
+    },
     {
       "version": "1.9.8-next.30",
       "desc": "- fix: narrow parsed word map for type check (bffc8ebf)\n- fix: release parsed word lyrics when hidden (cd4e9cb9)\n- feat: add word-by-word lyric mode setting (10aee4ae)"
@@ -84,47 +88,43 @@
     {
       "version": "1.9.3-next.3",
       "desc": "- fix: avoid restoring stale recommendation queues (7504befd)"
-    },
-    {
-      "version": "1.9.3-next.2",
-      "desc": "- fix: improve update channel fallback and default to stable (2b2bfee2)"
     }
   ],
   "assets": [
     {
       "abi": "arm64-v8a",
-      "fileName": "lx-music-mobile-v1.9.8-next.31-arm64-v8a.apk",
-      "size": 25237490,
-      "sha256": "bfdd5af031098710012cf840bdf2763ff195461509333c08a118e5dfb1d8b258",
-      "url": "https://github.com/Alizesa/LX-Music-X/releases/download/v1.9.8-next.31/lx-music-mobile-v1.9.8-next.31-arm64-v8a.apk"
+      "fileName": "lx-music-mobile-v1.9.8-next.32-arm64-v8a.apk",
+      "size": 25237122,
+      "sha256": "de3421313c6acc2a353c639c68d9f893272c6c1165f6f21607c3d75b277ceaf3",
+      "url": "https://github.com/Alizesa/LX-Music-X/releases/download/v1.9.8-next.32/lx-music-mobile-v1.9.8-next.32-arm64-v8a.apk"
     },
     {
       "abi": "armeabi-v7a",
-      "fileName": "lx-music-mobile-v1.9.8-next.31-armeabi-v7a.apk",
-      "size": 20341888,
-      "sha256": "7a065a2d09b04c5daafa3066f679f8f3af0c4024f6542dc6fa8b242bf5ffac80",
-      "url": "https://github.com/Alizesa/LX-Music-X/releases/download/v1.9.8-next.31/lx-music-mobile-v1.9.8-next.31-armeabi-v7a.apk"
+      "fileName": "lx-music-mobile-v1.9.8-next.32-armeabi-v7a.apk",
+      "size": 20341524,
+      "sha256": "39bcd293915d4662810370ab131bfbb3db3321c35967ebd010869ca32cb11a1c",
+      "url": "https://github.com/Alizesa/LX-Music-X/releases/download/v1.9.8-next.32/lx-music-mobile-v1.9.8-next.32-armeabi-v7a.apk"
     },
     {
       "abi": "x86_64",
-      "fileName": "lx-music-mobile-v1.9.8-next.31-x86_64.apk",
-      "size": 25988057,
-      "sha256": "cc295f50f8e41a02fa4ffb94a003e880fbe515d11423a3b74e07d73966eaaf8a",
-      "url": "https://github.com/Alizesa/LX-Music-X/releases/download/v1.9.8-next.31/lx-music-mobile-v1.9.8-next.31-x86_64.apk"
+      "fileName": "lx-music-mobile-v1.9.8-next.32-x86_64.apk",
+      "size": 25987691,
+      "sha256": "8ec78c03f042b20f9c4c48f96e457923d09121b4690fb8fd8a95f196504ee413",
+      "url": "https://github.com/Alizesa/LX-Music-X/releases/download/v1.9.8-next.32/lx-music-mobile-v1.9.8-next.32-x86_64.apk"
     },
     {
       "abi": "x86",
-      "fileName": "lx-music-mobile-v1.9.8-next.31-x86.apk",
-      "size": 25530663,
-      "sha256": "e289c889fdd1d69edcf605c29ed09e185f569f300f60a046912685d316e1d629",
-      "url": "https://github.com/Alizesa/LX-Music-X/releases/download/v1.9.8-next.31/lx-music-mobile-v1.9.8-next.31-x86.apk"
+      "fileName": "lx-music-mobile-v1.9.8-next.32-x86.apk",
+      "size": 25530285,
+      "sha256": "8f62831d50cf6f53f1f388c69fd702d2f290faddf75ce3fdbbed916cfd71b01f",
+      "url": "https://github.com/Alizesa/LX-Music-X/releases/download/v1.9.8-next.32/lx-music-mobile-v1.9.8-next.32-x86.apk"
     },
     {
       "abi": "universal",
-      "fileName": "lx-music-mobile-v1.9.8-next.31-universal.apk",
-      "size": 67895800,
-      "sha256": "ef4275183b47eadb206ad50b43ac8ded02dfe87205377bb8622a1138e9a4bae3",
-      "url": "https://github.com/Alizesa/LX-Music-X/releases/download/v1.9.8-next.31/lx-music-mobile-v1.9.8-next.31-universal.apk"
+      "fileName": "lx-music-mobile-v1.9.8-next.32-universal.apk",
+      "size": 67895439,
+      "sha256": "58aa0a69714ae38853730307cfbfa3bdd84a9a5712f338f3775661509449af7c",
+      "url": "https://github.com/Alizesa/LX-Music-X/releases/download/v1.9.8-next.32/lx-music-mobile-v1.9.8-next.32-universal.apk"
     }
   ],
   "signingCertificateSha256": "37bf055966cdf9bb76a14f8298d9fe5898c264cd266997508f3bcac2e36c0814"
