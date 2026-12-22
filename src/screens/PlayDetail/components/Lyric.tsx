@@ -42,26 +42,28 @@ const parseColor = (color: string): [number, number, number, number] | null => {
   return null
 }
 
-const mixColor = (from: string, to: string, progress: number) => {
-  const start = parseColor(from)
-  const end = parseColor(to)
-  if (!start || !end) return progress >= 0.5 ? to : from
-  const channel = (index: number) => Math.round(start[index] + (end[index] - start[index]) * progress)
-  return `rgba(${channel(0)}, ${channel(1)}, ${channel(2)}, ${(start[3] + (end[3] - start[3]) * progress).toFixed(3)})`
-}
+const rgbaColor = (color: [number, number, number, number], opacity: number) =>
+  `rgba(${color[0]}, ${color[1]}, ${color[2]}, ${(color[3] * opacity).toFixed(3)})`
 
-// 未播放与当前行颜色相同（或几乎相同）时颜色插值看不出来，参考 Motify 用下划线标记已唱进度。
-const needsWordUnderline = (from: string, to: string) => {
-  if (from.trim() === to.trim()) return true
-  const start = parseColor(from)
-  const end = parseColor(to)
-  if (!start || !end) return false
-  return Math.max(
-    Math.abs(start[0] - end[0]),
-    Math.abs(start[1] - end[1]),
-    Math.abs(start[2] - end[2]),
-    Math.abs(start[3] - end[3]) * 255,
-  ) < 24
+const buildWordCells = (words: LyricWord[]) => {
+  const cells: Array<{ text: string, start: number, end: number }> = []
+  for (const word of words) {
+    const chars = Array.from(word.text)
+    if (!chars.length) continue
+    const duration = Math.max(0, word.end - word.start)
+    if (chars.length === 1 || duration === 0) {
+      cells.push({ text: word.text, start: word.start, end: word.end })
+      continue
+    }
+    for (let index = 0; index < chars.length; index++) {
+      cells.push({
+        text: chars[index],
+        start: word.start + duration * index / chars.length,
+        end: word.start + duration * (index + 1) / chars.length,
+      })
+    }
+  }
+  return cells
 }
 
 const WordLine = ({ words, activeColors, inactiveColors, size, textAlign, lineHeight }: {
@@ -73,7 +75,15 @@ const WordLine = ({ words, activeColors, inactiveColors, size, textAlign, lineHe
   lineHeight: number
 }) => {
   const time = useLrcWordClock()
-  const useUnderline = needsWordUnderline(inactiveColors.color, activeColors.color)
+  const cells = useMemo(() => buildWordCells(words), [words])
+  const fromColor = parseColor(inactiveColors.color)
+  const toColor = parseColor(activeColors.color)
+  const inactiveStyle = fromColor
+    ? { color: rgbaColor(fromColor, inactiveColors.opacity) }
+    : { color: inactiveColors.color, opacity: inactiveColors.opacity }
+  const activeStyle = toColor
+    ? { color: rgbaColor(toColor, activeColors.opacity) }
+    : { color: activeColors.color, opacity: activeColors.opacity }
   return (
     <Text style={{
       ...styles.lineText,
@@ -81,22 +91,9 @@ const WordLine = ({ words, activeColors, inactiveColors, size, textAlign, lineHe
       lineHeight,
     }} textBreakStrategy="simple" color={inactiveColors.color} size={size}>
       {
-        words.map((word, index) => {
-          const duration = word.end - word.start
-          const progress = duration > 0
-            ? Math.min(1, Math.max(0, (time - word.start) / duration))
-            : time >= word.start ? 1 : 0
-          const color = progress >= 1
-            ? activeColors.color
-            : progress <= 0 ? inactiveColors.color : mixColor(inactiveColors.color, activeColors.color, progress)
-          return (
-            <RNText
-              key={index}
-              style={useUnderline && progress > 0
-                ? { color, textDecorationLine: 'underline', textDecorationColor: color }
-                : { color }}
-            >{word.text}</RNText>
-          )
+        cells.map((cell, index) => {
+          const sung = time >= (cell.start + cell.end) / 2
+          return <RNText key={index} style={sung ? activeStyle : inactiveStyle}>{cell.text}</RNText>
         })
       }
     </Text>

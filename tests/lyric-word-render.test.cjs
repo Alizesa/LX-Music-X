@@ -60,23 +60,29 @@ const renderWordLine = ({ inactiveColor, activeColor, time = 1250 }) => {
   const line = find(cell, 'View')[0]
   const wordElement = (Array.isArray(line.props.children) ? line.props.children : [line.props.children])
     .find(child => typeof child?.type === 'function')
-  const wordTree = wordElement.type(wordElement.props)
+  const wordFrame = host.frame()
+  const wordTree = host.render(wordFrame, () => wordElement.type(wordElement.props))
   const spans = find(wordTree, 'RNText')
-  return { host, frame, spans }
+  return {
+    host,
+    frame,
+    spans,
+    close: () => { host.unmount(wordFrame); host.unmount(frame) },
+  }
 }
 
-test('word progress stays visible with underline when both lyric colors are the same', () => {
+test('sung characters use the active style while the rest keep the unplayed color and opacity', () => {
   const h = renderWordLine({ inactiveColor: 'rgba(0, 0, 0, 1)', activeColor: 'rgba(0, 0, 0, 1)' })
-  assert.equal(h.spans[0].props.style.textDecorationLine, 'underline')
-  assert.equal(h.spans[1].props.style.textDecorationLine, undefined)
-  assert.equal(h.spans[0].props.style.textDecorationColor, 'rgba(0, 0, 0, 1.000)')
-  h.host.unmount(h.frame)
+  assert.equal(h.spans.length, 11)
+  assert.equal(h.spans[2].props.style.color, 'rgba(0, 0, 0, 1.000)')
+  assert.equal(h.spans[3].props.style.color, 'rgba(0, 0, 0, 0.600)')
+  h.close()
 })
 
-test('word progress uses color interpolation without underline for different lyric colors', () => {
+test('word progress switches between both configured colors and their opacity', () => {
   const h = renderWordLine({ inactiveColor: 'rgb(100,100,100)', activeColor: 'rgb(1,2,3)' })
-  assert.equal(h.spans[0].props.style.textDecorationLine, undefined)
-  assert.equal(h.spans[0].props.style.color, 'rgba(51, 51, 52, 1.000)')
-  assert.equal(h.spans[1].props.style.color, 'rgb(100,100,100)')
-  h.host.unmount(h.frame)
+  assert.equal(h.spans.length, 11)
+  assert.equal(h.spans[2].props.style.color, 'rgba(1, 2, 3, 1.000)')
+  assert.equal(h.spans[3].props.style.color, 'rgba(100, 100, 100, 0.600)')
+  h.close()
 })
