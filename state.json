@@ -1,11 +1,11 @@
 {
   "schemaVersion": 1,
   "versionCodeBase": 100000,
-  "sequence": 28,
+  "sequence": 29,
   "lastStableVersion": "1.9.7",
   "nextTargetVersion": "1.9.8",
   "branches": {
-    "Next": "7f34f096c1f9d2c021fff7c25e61a5f65740af4e",
+    "Next": "cd4e9cb966c2846dd0c0ae4d66ad27a9ebc052be",
     "master": "93da18ab6ca278706c18fc14812aca9f4203cf44"
   },
   "events": {},
@@ -460,6 +460,17 @@
         "desc": "- fix: display untimed lyrics statically without line sync (7f34f096)\n- fix: keep untimed QQ lyrics and preserve plain web lyrics (7f348511)"
       },
       "publishedAt": "2026-12-22T13:49:51.608Z"
+    },
+    "Next/cd4e9cb966c2846dd0c0ae4d66ad27a9ebc052be": {
+      "branch": "Next",
+      "sourceSha": "cd4e9cb966c2846dd0c0ae4d66ad27a9ebc052be",
+      "before": "7f34f096c1f9d2c021fff7c25e61a5f65740af4e",
+      "channel": "next",
+      "sequence": 29,
+      "version": "1.9.8-next.29",
+      "versionCode": 100029,
+      "tag": "v1.9.8-next.29",
+      "status": "allocated"
     }
   },
   "channels": {
