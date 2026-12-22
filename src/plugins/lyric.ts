@@ -82,9 +82,10 @@ const parseWordLyrics = (text: string) => {
 }
 
 const attachWords = (lines: Lines): Line[] => {
-  if (!parsedWordMap?.size || !lines.length) return lines as Line[]
+  const wordMap = parsedWordMap
+  if (!wordMap?.size || !lines.length) return lines as Line[]
   return lines.map(line => {
-    const words = parsedWordMap.get(line.time)
+    const words = wordMap.get(line.time)
     if (!words?.length) return line as Line
     if (words.map(word => word.text).join('').trim() !== line.text.trim()) return line as Line
     return { ...line, words }
