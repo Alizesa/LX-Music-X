@@ -1,11 +1,11 @@
 {
   "schemaVersion": 1,
   "versionCodeBase": 100000,
-  "sequence": 31,
+  "sequence": 32,
   "lastStableVersion": "1.9.7",
   "nextTargetVersion": "1.9.8",
   "branches": {
-    "Next": "dd21addcb283d3a3f48b8507febaeec07c7afb17",
+    "Next": "5d922ac8ba990e1c60f912ca91b97e0b61dc444d",
     "master": "93da18ab6ca278706c18fc14812aca9f4203cf44"
   },
   "events": {},
@@ -503,6 +503,17 @@
         "desc": "- fix: keep word lyric progress visible with matching colors (dd21addc)"
       },
       "publishedAt": "2026-12-22T15:19:40.682Z"
+    },
+    "Next/5d922ac8ba990e1c60f912ca91b97e0b61dc444d": {
+      "branch": "Next",
+      "sourceSha": "5d922ac8ba990e1c60f912ca91b97e0b61dc444d",
+      "before": "dd21addcb283d3a3f48b8507febaeec07c7afb17",
+      "channel": "next",
+      "sequence": 32,
+      "version": "1.9.8-next.32",
+      "versionCode": 100032,
+      "tag": "v1.9.8-next.32",
+      "status": "allocated"
     }
   },
   "channels": {
