@@ -162,6 +162,24 @@ test('a valid lyric without translation does not trigger an unnecessary fallback
   assert.equal(h.requests.length, 1)
 })
 
+test('untimed plain-text lyrics are kept with a synthesized timeline', async() => {
+  const h = sdkHarness(() => appReply({ lyric: Buffer.from('第一行\n第二行').toString('base64') }))
+  const info = await h.sdk.getLyric({ ...song, interval: '00:04' }).promise
+  assert.equal(info.lyric, '[00:00.000]第一行\n[00:02.000]第二行')
+  assert.equal(info.lxlyric, '')
+  assert.equal(h.requests.length, 1)
+})
+
+test('untimed plain-text web fallback lyrics are also usable', async() => {
+  const h = sdkHarness(index => index === 0
+    ? appReply({ lyric: '[offset:10]' })
+    : reply({ code: 0, lyric: '第一行\n第二行' }))
+  const info = await h.sdk.getLyric({ ...song, interval: '00:04' }).promise
+  assert.equal(info.lyric, '[00:00.000]第一行\n[00:02.000]第二行')
+  assert.equal(info.qqLyricVersion, 0)
+  assert.equal(h.requests.length, 2)
+})
+
 test('a rejected main request falls back to web lyrics, including its translation', async() => {
   const h = sdkHarness(index => index === 0
     ? reply({ code: 0, req: { code: 500 } })

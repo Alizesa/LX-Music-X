@@ -6,6 +6,11 @@ import { decodeQrc } from './qrcDecode'
 import { throwIfAborted } from '@/utils/abort'
 
 // 同一接口可能返回 QRC 密文、Base64 或明文，crypt=0 时也可能仍有 QRC 密文。
+const decodeBase64Text = text => {
+  if (text.length % 4 !== 0 || !/^[A-Za-z0-9+/]+={0,2}$/.test(text)) return ''
+  const decoded = Buffer.from(text, 'base64').toString('utf8')
+  return decoded.includes('�') ? '' : decoded
+}
 const decodeLyricText = async(raw, signal) => {
   throwIfAborted(signal)
   if (typeof raw != 'string') return ''
@@ -17,7 +22,7 @@ const decodeLyricText = async(raw, signal) => {
     throwIfAborted(signal)
     if (decoded) return decoded
   }
-  return Buffer.from(text, 'base64').toString('utf8')
+  return decodeBase64Text(text) || text
 }
 
 export const decodeLyric = async(lrc, tlrc, rlrc, signal) => {
@@ -26,6 +31,22 @@ export const decodeLyric = async(lrc, tlrc, rlrc, signal) => {
   throwIfAborted(signal)
   const [lyric, tlyric, rlyric] = decoded
   return { lyric, tlyric, rlyric }
+}
+
+const parseDurationMs = interval => {
+  if (typeof interval == 'number') return Number.isFinite(interval) && interval > 0 ? interval * 1000 : 0
+  if (typeof interval != 'string') return 0
+  const parts = interval.trim().split(':')
+  if (!parts.length || parts.length > 3) return 0
+  let ms = 0
+  let unit = 1000
+  for (let i = parts.length - 1; i >= 0; i--) {
+    const value = Number(parts[i])
+    if (!Number.isFinite(value)) return 0
+    ms += value * unit
+    unit *= 60
+  }
+  return ms
 }
 
 const parseTools = {
@@ -97,6 +118,29 @@ const parseTools = {
   removeTag(str) {
     return decodeEntities(str.replace(/^[\S\s]*?LyricContent="/, '').replace(/"\s*\/>[\S\s]*$/, ''))
   },
+  /** 纯文本歌词（无时间轴）里去掉 LRC 头信息，只留下可显示的行。 */
+  parsePlainLines(raw) {
+    const lines = []
+    for (let line of raw.replace(/\r/g, '').split('\n')) {
+      line = line.trim()
+      if (!line) continue
+      if (/^\[\s*(?:ti|ar|al|by|offset|kana|length|re|ve|au|#\w+)\s*:[^\]]*\]\s*$/i.test(line)) continue
+      if (line.startsWith('{') || line.startsWith('<')) continue
+      lines.push(line)
+    }
+    return lines
+  },
+  /**
+   * QQ 部分歌曲只返回不带时间轴的纯文本歌词。
+   * 按歌曲时长均匀补上时间轴，保证现有播放器能显示（只是不逐句同步）。
+   */
+  buildUnsyncedLyric(raw, durationMs) {
+    const lines = this.parsePlainLines(raw)
+    if (!lines.length) return ''
+    const duration = Number(durationMs)
+    const step = Number.isFinite(duration) && duration > 0 ? Math.max(1, Math.floor(duration / lines.length)) : 1000
+    return lines.map((text, index) => `${this.msFormat(index * step)}${text}`).join('\n')
+  },
   fixExtendedLyricTimeTags(extended, original) {
     const translated = this.parseLrc(extended).filter(line => line.text && !/^\/+$/u.test(line.text))
     if (!translated.length) return ''
@@ -118,7 +162,7 @@ const parseTools = {
     }
     return lines.join('\n')
   },
-  parse(lrc, tlrc, rlrc) {
+  parse(lrc, tlrc, rlrc, durationMs) {
     const info = {
       lyric: '',
       tlyric: '',
@@ -126,7 +170,17 @@ const parseTools = {
       lxlyric: '',
       qqLyricVersion: QQ_LYRIC_CACHE_VERSION,
     }
-    if (lrc) Object.assign(info, this.parseLyric(this.removeTag(lrc)))
+    if (lrc) {
+      const rawLyric = this.removeTag(lrc)
+      Object.assign(info, this.parseLyric(rawLyric))
+      if (!/\[\d+:\d{2}\.\d{3}\]/.test(info.lyric)) {
+        const unsynced = this.buildUnsyncedLyric(rawLyric, durationMs)
+        if (unsynced) {
+          info.lyric = unsynced
+          info.lxlyric = ''
+        }
+      }
+    }
     if (tlrc) info.tlyric = this.fixExtendedLyricTimeTags(this.parseLyric(this.removeTag(tlrc)).lyric, info.lyric)
     if (rlrc) info.rlyric = this.fixExtendedLyricTimeTags(this.parseLyric(this.removeTag(rlrc)).lyric, info.lyric)
     return info
@@ -141,12 +195,13 @@ const LYRIC_HEADERS = {
 }
 
 export default {
-  async parseLyric(lrc, tlrc, rlrc, signal = this.requestSignal) {
+  async parseLyric(lrc, tlrc, rlrc, signal = this.requestSignal, durationMs) {
     const { lyric, tlyric, rlyric } = await decodeLyric(lrc, tlrc, rlrc, signal)
     throwIfAborted(signal)
-    return parseTools.parse(lyric, tlyric, rlyric)
+    return parseTools.parse(lyric, tlyric, rlyric, durationMs)
   },
   getLyric(mInfo) {
+    const durationMs = parseDurationMs(mInfo?.interval)
     let cancelled = false
     let pendingRequest = null
     const throwIfCancelled = () => {
@@ -187,7 +242,7 @@ export default {
           })
           if (body?.code !== 0 || body.req?.code !== 0) throw new Error('Get lyric failed')
           const data = body.req.data
-          const info = await this.parseLyric(data?.lyric || data?.qrc, data?.trans, data?.roma)
+          const info = await this.parseLyric(data?.lyric || data?.qrc, data?.trans, data?.roma, undefined, durationMs)
           throwIfCancelled()
           if (/\[\d+:\d{2}\.\d{3}\]/.test(info.lyric)) return info
         } catch (error) {
@@ -199,7 +254,7 @@ export default {
         if (!songmid) throw new Error('Get lyric failed')
         const body = await request(`${WEB_LYRIC_URL}?songmid=${encodeURIComponent(songmid)}&format=json&nobase64=1`)
         if (body?.code !== 0) throw new Error('Get lyric failed')
-        const info = await this.parseLyric(body.lyric, body.trans, body.roma)
+        const info = await this.parseLyric(body.lyric, body.trans, body.roma, undefined, durationMs)
         throwIfCancelled()
         if (!/\[\d+:\d{2}\.\d{3}\]/.test(info.lyric)) throw new Error('Get lyric failed')
         // 网页接口的内容可能缺翻译/逐字时间，只作临时缓存；下次加载仍可重试主接口。
