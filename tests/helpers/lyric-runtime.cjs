@@ -27,7 +27,7 @@ const harness = async({ read, scroll = false } = {}) => {
   host.react.useLayoutEffect = host.react.useEffect
   const api = load('src/plugins/lyric.ts', {
     react: host.react, 'lrc-file-parser': { default: ObservedLyric }, '@/utils/hooks/useScreenVisible': { useScreenVisible: host.visible },
-  }, { Date: ClockDate })
+  }, { Date: ClockDate, requestAnimationFrame: timers.requestAnimationFrame, cancelAnimationFrame: timers.cancelAnimationFrame })
   await api.init(async() => { reads++; return read ? read(reads) : position })
   const scrollApi = scroll ? load('src/screens/PlayDetail/components/useLyricScroll.ts', {
     react: host.react,

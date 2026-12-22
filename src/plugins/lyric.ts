@@ -1,21 +1,32 @@
 import { useEffect, useState } from 'react'
-import Lyric, { type Lines } from 'lrc-file-parser'
+import Lyric, { type Line as BaseLine, type Lines } from 'lrc-file-parser'
 import { useScreenVisible } from '@/utils/hooks/useScreenVisible'
 
-export type Line = Lines[number]
-type PlayHook = (line: number, text: string) => void
-type SetLyricHook = (lines: Lines) => void
+export interface LyricWord {
+  text: string
+  start: number
+  end: number
+}
 
-const EMPTY_LINES: Lines = []
+export type Line = BaseLine & { words?: LyricWord[] }
+type PlayHook = (line: number, text: string) => void
+type SetLyricHook = (lines: Line[]) => void
+
+const EMPTY_LINES: Line[] = []
 const EMPTY_LINE = { line: -1, text: '' }
+const LYRIC_OFFSET = 100
 const playHooks = new Set<PlayHook>()
 const setLyricHooks = new Set<SetLyricHook>()
+const clockHooks = new Set<() => void>()
 let parser: Lyric | null = null
-let currentLines = EMPTY_LINES
+let currentLines: Line[] = EMPTY_LINES
 let currentLine = EMPTY_LINE
 let lyricText = ''
 let translationText = ''
 let romaText = ''
+let wordLyricText = ''
+let parsedWordMap = new Map<number, LyricWord[]>()
+let lyricOffset = 0
 let showTranslation = false
 let showRoma = false
 let playing = false
@@ -28,9 +39,61 @@ let positionAt = 0
 let rate = 1
 let readPosition: (() => Promise<number>) | undefined
 
+const parseTimestampMs = (minutes: string, seconds: string, fraction?: string) =>
+  Number(minutes) * 60_000 + Number(seconds) * 1_000 + Number((fraction ?? '').padEnd(3, '0'))
+
+const parseWordLyrics = (text: string) => {
+  const map = new Map<number, LyricWord[]>()
+  if (!text) return map
+  for (const rawLine of text.replace(/\r/g, '').split('\n')) {
+    const line = rawLine.trim()
+    if (!line) continue
+    const timeMatch = /^\[(\d{1,3}):(\d{2})(?:[.:](\d{1,3}))?\]/.exec(line)
+    if (!timeMatch) continue
+    const lineStart = parseTimestampMs(timeMatch[1], timeMatch[2], timeMatch[3])
+    const body = line.slice(timeMatch[0].length)
+    const tags: Array<{ offset: number, duration: number, start: number, end: number }> = []
+    const tagRxp = /<(-?\d+),(-?\d+)(?:,-?\d+)?>/g
+    let match: RegExpExecArray | null
+    while ((match = tagRxp.exec(body))) {
+      tags.push({
+        offset: Number(match[1]),
+        duration: Number(match[2]),
+        start: match.index,
+        end: match.index + match[0].length,
+      })
+    }
+    if (!tags.length) continue
+    const words: LyricWord[] = []
+    const prefix = body.slice(0, tags[0].start)
+    for (let index = 0; index < tags.length; index++) {
+      const tag = tags[index]
+      const nextStart = index + 1 < tags.length ? tags[index + 1].start : body.length
+      let wordText = body.slice(tag.end, nextStart)
+      if (index === 0) wordText = prefix + wordText
+      if (!wordText) continue
+      const start = Math.max(0, lineStart + tag.offset)
+      const duration = Math.max(0, tag.duration)
+      words.push({ text: wordText, start, end: start + duration })
+    }
+    if (words.length) map.set(lineStart, words)
+  }
+  return map
+}
+
+const attachWords = (lines: Lines): Line[] => {
+  if (!parsedWordMap.size || !lines.length) return lines as Line[]
+  return lines.map(line => {
+    const words = parsedWordMap.get(line.time)
+    if (!words?.length) return line as Line
+    if (words.map(word => word.text).join('').trim() !== line.text.trim()) return line as Line
+    return { ...line, words }
+  })
+}
+
 const hasTimedLyric = (text: string) => /\[\d{1,3}(?::\d{1,3}){1,2}(?:\.\d{1,3})?\]/.test(text)
 const splitPlainLines = (text: string) => text.replace(/\r/g, '').split('\n').map(line => line.trim()).filter(Boolean)
-const buildStaticLines = (): Lines | null => {
+const buildStaticLines = (): Line[] | null => {
   if (!lyricText || hasTimedLyric(lyricText)) return null
   const texts = splitPlainLines(lyricText)
   if (!texts.length) return null
@@ -48,9 +111,13 @@ const buildStaticLines = (): Lines | null => {
 }
 
 const currentPosition = () => position + (playing ? Math.max(0, Date.now() - positionAt) * rate : 0)
+const getLrcPlaybackTime = () => Math.max(0, currentPosition() + LYRIC_OFFSET + lyricOffset)
+const notifyClock = () => {
+  for (const hook of clockHooks) hook()
+}
 const getParser = () => {
   parser ??= new Lyric({
-    offset: 100,
+    offset: LYRIC_OFFSET,
     onPlay(line, text) {
       if (staticMode) return
       currentLine = { line, text }
@@ -58,7 +125,8 @@ const getParser = () => {
     },
     onSetLyric(lines) {
       if (staticMode) return
-      currentLines = lines.length ? lines : EMPTY_LINES
+      const nextLines = attachWords(lines)
+      currentLines = nextLines.length ? nextLines : EMPTY_LINES
       currentLine = EMPTY_LINE
       for (const hook of playHooks) hook(-1, '')
       for (const hook of setLyricHooks) hook(currentLines)
@@ -98,6 +166,7 @@ const applyPosition = (time: number) => {
   position = Math.max(0, time)
   positionAt = Date.now()
   ensureParsed()
+  notifyClock()
   if (staticMode) return
   getParser().play(position)
   if (!playing) getParser().pause()
@@ -137,7 +206,7 @@ export const init = async(readCurrentPosition?: () => Promise<number>) => {
   getParser().setPlaybackRate(rate)
 }
 
-export const setLyric = (lyric: string, translation = '', romalrc = '') => {
+export const setLyric = (lyric: string, translation = '', romalrc = '', wordLyric = '') => {
   revision++
   playing = false
   position = 0
@@ -145,6 +214,10 @@ export const setLyric = (lyric: string, translation = '', romalrc = '') => {
   lyricText = lyric
   translationText = translation
   romaText = romalrc
+  wordLyricText = wordLyric
+  parsedWordMap = parseWordLyrics(wordLyricText)
+  const offsetMatch = /\[offset:\s*([+-]?\d+)\s*\]/i.exec(lyric)
+  lyricOffset = offsetMatch ? Number(offsetMatch[1]) : 0
   parsed = false
   if (observing) {
     ensureParsed()
@@ -158,6 +231,7 @@ export const setPlaybackRate = (playbackRate: number) => {
   revision++
   rate = playbackRate
   getParser().setPlaybackRate(playbackRate)
+  notifyClock()
   if (observing && currentLine.line < 0) void syncPosition()
 }
 export const toggleTranslation = (show: boolean) => {
@@ -183,6 +257,7 @@ export const pause = () => {
   revision++
   playing = false
   parser?.pause()
+  notifyClock()
   if (observing && currentLine.line < 0) void syncPosition()
 }
 
@@ -205,6 +280,49 @@ export const useLrcPlay = (autoUpdate = true) => {
     }
   }, [autoUpdate, visible])
   return info
+}
+
+export const useLrcWordClock = (enabled = true) => {
+  const visible = useScreenVisible()
+  const [time, setTime] = useState(() => getLrcPlaybackTime())
+  useEffect(() => {
+    if (!visible || !enabled) return
+    let alive = true
+    let frame: number | null = null
+    let lastSample = 0
+    const update = () => {
+      if (!alive) return
+      const next = getLrcPlaybackTime()
+      setTime(prev => prev === next ? prev : next)
+    }
+    const loop = () => {
+      frame = null
+      if (!alive) return
+      const now = Date.now()
+      if (now - lastSample >= 16) {
+        lastSample = now
+        update()
+      }
+      if (playing) frame = requestAnimationFrame(loop)
+    }
+    const schedule = () => {
+      if (!alive || frame != null || !playing) return
+      frame = requestAnimationFrame(loop)
+    }
+    const onClock = () => {
+      update()
+      schedule()
+    }
+    clockHooks.add(onClock)
+    update()
+    schedule()
+    return () => {
+      alive = false
+      clockHooks.delete(onClock)
+      if (frame != null) cancelAnimationFrame(frame)
+    }
+  }, [visible, enabled])
+  return time
 }
 
 export const useLrcSet = () => {

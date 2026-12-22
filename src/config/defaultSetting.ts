@@ -50,6 +50,8 @@ const defaultSetting: LX.AppSetting = {
   'playDetail.style.lyricActiveColor': null,
   // 未播放歌词的不透明度，60 就是以前写死的那档
   'playDetail.style.lyricOpacity': 60,
+  // 逐字歌词：新版本默认开启；旧版本没有这个设置，升级后也统一按逐字显示
+  'playDetail.isWordByWordLyric': true,
   'playDetail.vertical.style.lrcFontSize': 210,
   'playDetail.horizontal.style.lrcFontSize': 220,
   'playDetail.isShowLyricProgressSetting': false,

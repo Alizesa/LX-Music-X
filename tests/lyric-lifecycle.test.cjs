@@ -251,6 +251,54 @@ test('native desktop lyric playback continues independently of absent JS page co
   assert.deepEqual(calls, [['play', 9000], ['pause']])
 })
 
+test('word-timed lyric lines attach absolute word ranges and fall back when text mismatches', async() => {
+  const h = await harness(); const frame = h.frame()
+  h.api.setLyric(
+    '[00:01.000]hello world\n[00:03.000]next',
+    '', '',
+    '[00:01.000]<0,500>hello<500,500> world\n[00:03.000]<0,500>other',
+  )
+  const view = h.render(frame)
+  await flush()
+  assert.equal(view.lines.length, 2)
+  const words = view.lines[0].words
+  assert.equal(words.length, 2)
+  assert.equal(words[0].text, 'hello')
+  assert.equal(words[0].start, 1000)
+  assert.equal(words[0].end, 1500)
+  assert.equal(words[1].text, ' world')
+  assert.equal(words[1].start, 1500)
+  assert.equal(words[1].end, 2000)
+  assert.equal(view.lines[1].words, undefined)
+  h.host.unmount(frame)
+})
+
+test('word clock advances with playback, pauses, and resumes from a seek', async() => {
+  const h = await harness(); const frame = h.frame()
+  h.api.setLyric('[00:01.000]hello world', '', '', '[00:01.000]<0,500>hello<500,500> world')
+  h.api.play(0)
+  const render = () => h.host.render(frame, () => ({ time: h.api.useLrcWordClock(), lines: h.api.useLrcSet() }))
+  let view = render()
+  await flush()
+  assert.equal(view.lines[0].words.length, 2)
+  const initial = view.time
+  h.advance(500)
+  view = render()
+  assert.ok(view.time > initial)
+  h.api.pause()
+  await flush()
+  view = render()
+  const paused = view.time
+  h.advance(500)
+  assert.equal(render().time, paused)
+  h.api.play(2000)
+  await flush()
+  view = render()
+  assert.equal(view.time, 2100)
+  h.host.unmount(frame)
+  assert.equal(h.tasks.size, 0)
+})
+
 test('untimed lyrics render as a static list without scheduling playback', async() => {
   const h = await harness({ scroll: true }); const frame = h.frame()
   h.api.setLyric('第一行\n第二行')

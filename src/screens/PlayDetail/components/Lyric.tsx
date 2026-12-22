@@ -1,6 +1,6 @@
 import { memo, useEffect, useMemo, type ComponentProps } from 'react'
-import { View, FlatList, type FlatListProps } from 'react-native'
-import { type Line, useLrcPlay, useLrcSet } from '@/plugins/lyric'
+import { View, FlatList, Text as RNText, type FlatListProps } from 'react-native'
+import { type Line, type LyricWord, useLrcPlay, useLrcSet, useLrcWordClock } from '@/plugins/lyric'
 import { createStyle } from '@/utils/tools'
 import { useTheme } from '@/store/theme/hook'
 import { useSettingValue } from '@/store/setting/hook'
@@ -8,13 +8,78 @@ import { AnimatedColorText } from '@/components/common/Text'
 import { setSpText } from '@/utils/pixelRatio'
 import PlayLine from './PlayLine'
 import { useLyricScroll } from './useLyricScroll'
-import { resolveLrcColors } from './lrcColors'
+import { resolveLrcColors, type LrcColors } from './lrcColors'
 
 
 type FlatListType = FlatListProps<Line>
 type CellProps = ComponentProps<NonNullable<FlatListType['CellRendererComponent']>>
 
 type FontSizeSetting = 'playDetail.horizontal.style.lrcFontSize' | 'playDetail.vertical.style.lrcFontSize'
+
+const parseColor = (color: string): [number, number, number, number] | null => {
+  const value = color.trim()
+  let match = /^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)(?:\s*,\s*([\d.]+))?\s*\)$/i.exec(value)
+  if (match) return [Number(match[1]), Number(match[2]), Number(match[3]), match[4] == null ? 1 : Number(match[4])]
+  match = /^#([\da-f]{3,8})$/i.exec(value)
+  if (!match) return null
+  const hex = match[1]
+  if (hex.length === 3 || hex.length === 4) {
+    return [
+      parseInt(hex[0] + hex[0], 16),
+      parseInt(hex[1] + hex[1], 16),
+      parseInt(hex[2] + hex[2], 16),
+      hex.length === 4 ? parseInt(hex[3] + hex[3], 16) / 255 : 1,
+    ]
+  }
+  if (hex.length === 6 || hex.length === 8) {
+    return [
+      parseInt(hex.slice(0, 2), 16),
+      parseInt(hex.slice(2, 4), 16),
+      parseInt(hex.slice(4, 6), 16),
+      hex.length === 8 ? parseInt(hex.slice(6, 8), 16) / 255 : 1,
+    ]
+  }
+  return null
+}
+
+const mixColor = (from: string, to: string, progress: number) => {
+  const start = parseColor(from)
+  const end = parseColor(to)
+  if (!start || !end) return progress >= 0.5 ? to : from
+  const channel = (index: number) => Math.round(start[index] + (end[index] - start[index]) * progress)
+  return `rgba(${channel(0)}, ${channel(1)}, ${channel(2)}, ${(start[3] + (end[3] - start[3]) * progress).toFixed(3)})`
+}
+
+const WordLine = ({ words, activeColors, inactiveColors, size, textAlign, lineHeight }: {
+  words: LyricWord[]
+  activeColors: LrcColors
+  inactiveColors: LrcColors
+  size: number
+  textAlign: 'center' | 'left' | 'right'
+  lineHeight: number
+}) => {
+  const time = useLrcWordClock()
+  return (
+    <AnimatedColorText style={{
+      ...styles.lineText,
+      textAlign,
+      lineHeight,
+    }} textBreakStrategy="simple" color={inactiveColors.color} opacity={1} size={size}>
+      {
+        words.map((word, index) => {
+          const duration = word.end - word.start
+          const progress = duration > 0
+            ? Math.min(1, Math.max(0, (time - word.start) / duration))
+            : time >= word.start ? 1 : 0
+          const color = progress >= 1
+            ? activeColors.color
+            : progress <= 0 ? inactiveColors.color : mixColor(inactiveColors.color, activeColors.color, progress)
+          return <RNText key={index} style={{ color }}>{word.text}</RNText>
+        })
+      }
+    </AnimatedColorText>
+  )
+}
 
 interface LineProps {
   fontSizeSetting: FontSizeSetting
@@ -29,26 +94,60 @@ const LrcLine = memo(({ line, lineNum, activeLine, fontSizeSetting }: LineProps)
   const lrcColor = useSettingValue('playDetail.style.lyricColor')
   const lrcActiveColor = useSettingValue('playDetail.style.lyricActiveColor')
   const lrcOpacity = useSettingValue('playDetail.style.lyricOpacity')
+  const wordMode = useSettingValue('playDetail.isWordByWordLyric')
   const size = lrcFontSize / 10
   const lineHeight = setSpText(size) * 1.3
+  const isActive = activeLine == lineNum
 
   const colors = useMemo(() => resolveLrcColors({
-    active: activeLine == lineNum,
+    active: isActive,
     theme,
     lrcColor,
     lrcActiveColor,
     lrcOpacity,
-  }), [activeLine, lineNum, theme, lrcColor, lrcActiveColor, lrcOpacity])
+  }), [isActive, theme, lrcColor, lrcActiveColor, lrcOpacity])
+  const activeColors = useMemo(() => resolveLrcColors({
+    active: true,
+    theme,
+    lrcColor,
+    lrcActiveColor,
+    lrcOpacity,
+  }), [theme, lrcColor, lrcActiveColor, lrcOpacity])
+  const inactiveColors = useMemo(() => resolveLrcColors({
+    active: false,
+    theme,
+    lrcColor,
+    lrcActiveColor,
+    lrcOpacity,
+  }), [theme, lrcColor, lrcActiveColor, lrcOpacity])
+  const showWords = wordMode && isActive && !!line.words?.length
 
   // textBreakStrategy="simple" 用于解决某些设备上字体被截断的问题
   // https://stackoverflow.com/a/72822360
   return (
     <View style={styles.line}>
-      <AnimatedColorText style={{
-        ...styles.lineText,
-        textAlign,
-        lineHeight,
-      }} textBreakStrategy="simple" color={colors.color} opacity={colors.opacity} size={size}>{line.text}</AnimatedColorText>
+      {
+        showWords && line.words
+          ? <WordLine
+              words={line.words}
+              activeColors={activeColors}
+              inactiveColors={inactiveColors}
+              size={size}
+              textAlign={textAlign}
+              lineHeight={lineHeight}
+            />
+          : <AnimatedColorText
+              style={{
+                ...styles.lineText,
+                textAlign,
+                lineHeight,
+              }}
+              textBreakStrategy="simple"
+              color={colors.color}
+              opacity={colors.opacity}
+              size={size}
+            >{line.text}</AnimatedColorText>
+      }
       {
         line.extendedLyrics.map((lrc, index) => {
           return (<AnimatedColorText style={{

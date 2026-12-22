@@ -254,6 +254,11 @@ declare global {
       'playDetail.style.lyricOpacity': number
 
       /**
+       * 播放详情页-是否显示逐字歌词（关闭则逐行高亮）
+       */
+      'playDetail.isWordByWordLyric': boolean
+
+      /**
        * 竖屏歌词字体大小
        */
       'playDetail.vertical.style.lrcFontSize': number
