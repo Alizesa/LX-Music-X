@@ -1,11 +1,11 @@
 {
   "schemaVersion": 1,
   "versionCodeBase": 100000,
-  "sequence": 29,
+  "sequence": 30,
   "lastStableVersion": "1.9.7",
   "nextTargetVersion": "1.9.8",
   "branches": {
-    "Next": "cd4e9cb966c2846dd0c0ae4d66ad27a9ebc052be",
+    "Next": "bffc8ebfa21d91983731d18734d2f0e664a6e8b9",
     "master": "93da18ab6ca278706c18fc14812aca9f4203cf44"
   },
   "events": {},
@@ -470,6 +470,17 @@
       "version": "1.9.8-next.29",
       "versionCode": 100029,
       "tag": "v1.9.8-next.29",
+      "status": "allocated"
+    },
+    "Next/bffc8ebfa21d91983731d18734d2f0e664a6e8b9": {
+      "branch": "Next",
+      "sourceSha": "bffc8ebfa21d91983731d18734d2f0e664a6e8b9",
+      "before": "cd4e9cb966c2846dd0c0ae4d66ad27a9ebc052be",
+      "channel": "next",
+      "sequence": 30,
+      "version": "1.9.8-next.30",
+      "versionCode": 100030,
+      "tag": "v1.9.8-next.30",
       "status": "allocated"
     }
   },
