@@ -1,11 +1,11 @@
 {
   "schemaVersion": 1,
   "versionCodeBase": 100000,
-  "sequence": 27,
+  "sequence": 28,
   "lastStableVersion": "1.9.7",
   "nextTargetVersion": "1.9.8",
   "branches": {
-    "Next": "93da18ab6ca278706c18fc14812aca9f4203cf44",
+    "Next": "7f34f096c1f9d2c021fff7c25e61a5f65740af4e",
     "master": "93da18ab6ca278706c18fc14812aca9f4203cf44"
   },
   "events": {},
@@ -444,6 +444,17 @@
         "desc": "- fix: coalesce history writes and reclaim obsolete list layouts (93da18ab)\n- fix: release abandoned player loads and bound progress polling (244fa8cb)\n- fix: settle cancelled dynamic cover prefetches (1a970c10)\n- fix: refresh QQ Music membership after credential renewal (344d31aa)"
       },
       "publishedAt": "2026-12-07T05:42:35.574Z"
+    },
+    "Next/7f34f096c1f9d2c021fff7c25e61a5f65740af4e": {
+      "branch": "Next",
+      "sourceSha": "7f34f096c1f9d2c021fff7c25e61a5f65740af4e",
+      "before": "93da18ab6ca278706c18fc14812aca9f4203cf44",
+      "channel": "next",
+      "sequence": 28,
+      "version": "1.9.8-next.28",
+      "versionCode": 100028,
+      "tag": "v1.9.8-next.28",
+      "status": "allocated"
     }
   },
   "channels": {
