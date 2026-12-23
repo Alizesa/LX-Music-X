@@ -14,6 +14,7 @@ import {
 } from './utils'
 import { getLocalFilePath } from '@/utils/music'
 import { readLyric, readPic } from '@/utils/localMediaMetadata'
+import { lyricTimeExp, readLyricLine } from '@/utils/lyricTime'
 import { stat } from '@/utils/fs'
 import { ensureLocalMatchIndex, findLocalMatchRow, localIndexRowToMusicInfo } from '@/utils/localMatchIndex'
 import { patchLocalMusicMeta } from '@/core/localList'
@@ -198,51 +199,42 @@ export const getPicUrl = async({ musicInfo, listId, isRefresh, skipFilePic, onTo
 }
 
 export const parseLyric = (lrc: string): LX.Music.LyricInfo => {
-  const verifyAwlrc = (lrc: string) => {
-    return /(?:^|\s*)\[\d+:\d+(?:\.\d+)]<\d+,\d+>.+$/m.test(lrc)
-  }
-  const verifylrc = (lrc: string) => {
-    return /(?:^|\s*)\[\d+:\d+(?:\.\d+)].+$/m.test(lrc)
-  }
-  const lrcTags = {
-    awlrc: {
-      name: 'lxlyric',
-      verify: verifyAwlrc,
-    },
-    lrc: {
-      name: 'lyric',
-      verify: verifylrc,
-    },
-    tlrc: {
-      name: 'tlyric',
-      verify: verifylrc,
-    },
-    rlrc: {
-      name: 'rlyric',
-      verify: verifylrc,
-    },
-  } as const
   const tagRxp = /(?:^|\n\s*)\[awlrc:([^\]]+)]/i
-  const lrcRxp = /^(lrc|awlrc|tlrc|rlrc):([^,]+)$/i
-  const parse = (content: string) => {
-    const lyricInfo: Partial<LX.Music.LyricInfo> = {}
-    const lrcs = content.trim().split(',')
-    for (const lrc of lrcs) {
-      const result = lrcRxp.exec(lrc.trim())
-      if (!result) continue
-      const target = lrcTags[result[1].toLowerCase() as 'tlrc' | 'rlrc' | 'lrc' | 'awlrc']
-      if (!target) continue
-      const data = Buffer.from(result[2], 'base64').toString('utf-8').trim()
-      if (target.verify(data)) lyricInfo[target.name] = data
-    }
-    return lyricInfo
+  const tag = tagRxp.exec(lrc)
+  if (!tag) return { lyric: lrc.trim() }
+  const lyric = lrc.replace(tagRxp, '').trim()
+  const fields = { lrc: 'lyric', tlrc: 'tlyric', rlrc: 'rlyric', awlrc: 'lxlyric' } as const
+  const embedded: Partial<Record<typeof fields[keyof typeof fields], string>> = {}
+  for (const entry of tag[1].split(',')) {
+    const match = /^(lrc|awlrc|tlrc|rlrc):([^,]+)$/i.exec(entry.trim())
+    if (!match) continue
+    const field = fields[match[1].toLowerCase() as keyof typeof fields]
+    const text = Buffer.from(match[2], 'base64').toString('utf-8')
+    if (text.trim() && !text.includes('\ufffd')) embedded[field] = text
   }
-  let parsedInfo: Partial<LX.Music.LyricInfo> = {}
-  let lyric = lrc.replace(tagRxp, (_: string, p1: string) => {
-    parsedInfo = parse(p1)
-    return ''
-  }).trim()
-  return { lyric, ...parsedInfo }
+
+  const info: LX.Music.LyricInfo = { lyric }
+  // 只有内嵌原文和外部正文相同才按行恢复静态译文，避免把其他版本的译文错配到用户编辑的文本。
+  if (lyric && !lyricTimeExp.test(lyric) && embedded.lyric?.trim().replace(/\r\n?/g, '\n') === lyric.replace(/\r\n?/g, '\n')) {
+    info.isUnsynced = true
+    const count = lyric.split(/\r\n|\r|\n/).length
+    for (const key of ['tlyric', 'rlyric'] as const) {
+      const text = embedded[key]
+      if (text && !lyricTimeExp.test(text) && text.split(/\r\n|\r|\n/).length === count) info[key] = text
+    }
+    return info
+  }
+
+  for (const key of ['lyric', 'tlyric', 'rlyric', 'lxlyric'] as const) {
+    const text = embedded[key]
+    if (!text) continue
+    const valid = text.split(/\r\n|\r|\n/).some(line => {
+      const body = readLyricLine(line)?.text
+      return body && (key !== 'lxlyric' || /^<\d+,\d+>.+/.test(body))
+    })
+    if (valid) info[key] = text.trim()
+  }
+  return info
 }
 
 const getMusicFileLyric = async(filePath: string) => {

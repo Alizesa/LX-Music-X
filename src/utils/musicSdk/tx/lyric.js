@@ -80,23 +80,29 @@ const parseTools = {
     return decodeEntities(str.replace(/^[\S\s]*?LyricContent="/, '').replace(/"\s*\/>[\S\s]*$/, ''))
   },
   /** 纯文本歌词（无时间轴）里去掉 LRC 头信息，只留下可显示的行。 */
-  parsePlainLines(raw) {
+  parsePlainLines(raw, keepEmpty = false) {
     const lines = []
-    for (let line of raw.replace(/\r/g, '').split('\n')) {
+    for (let line of raw.split(/\r\n|\r|\n/)) {
       line = line.trim()
-      if (!line) continue
+      if (!keepEmpty && !line) continue
       if (/^\[\s*(?:ti|ar|al|by|offset|kana|length|re|ve|au|#\w+)\s*:[^\]]*\]\s*$/i.test(line)) continue
       if (line.startsWith('{') || line.startsWith('<')) continue
       lines.push(line)
     }
     return lines
   },
-  /**
-   * QQ 部分歌曲只返回不带时间轴的纯文本歌词。
-   * 直接保留原文交给播放器按纯文本歌词展示，不伪造时间轴逐句同步。
-   */
-  buildPlainLyric(raw) {
-    return this.parsePlainLines(raw).join('\n')
+  parseExtended(raw, info) {
+    if (!raw || !info.lyric) return ''
+    const text = this.removeTag(raw)
+    if (!info.isUnsynced) return this.fixExtendedLyricTimeTags(this.parseLyric(text).lyric, info.lyric)
+    // 没有时间轴时只接受能逐行对应的纯文本。重复行和占位符留空，不能挤走后续译文。
+    if (lyricTimeExp.test(text) || /^\s*\[\d+,\d+\]/m.test(text)) return ''
+    const original = info.lyric.split('\n')
+    let lines = this.parsePlainLines(text, true)
+    if (lines.length !== original.length) lines = lines.filter(Boolean)
+    if (lines.length !== original.length) return ''
+    const aligned = lines.map((line, index) => line === original[index] || /^\/+$/u.test(line) ? '' : line)
+    return aligned.some(Boolean) ? aligned.join('\n') : ''
   },
   fixExtendedLyricTimeTags(extended, original) {
     const translated = this.parseLrc(extended).filter(line => line.text && !/^\/+$/u.test(line.text))
@@ -131,7 +137,7 @@ const parseTools = {
       const rawLyric = this.removeTag(lrc)
       Object.assign(info, this.parseLyric(rawLyric))
       if (!lyricTimeExp.test(info.lyric)) {
-        const plain = this.buildPlainLyric(rawLyric)
+        const plain = this.parsePlainLines(rawLyric).join('\n')
         if (plain) {
           info.lyric = plain
           info.lxlyric = ''
@@ -139,8 +145,8 @@ const parseTools = {
         }
       }
     }
-    if (tlrc) info.tlyric = this.fixExtendedLyricTimeTags(this.parseLyric(this.removeTag(tlrc)).lyric, info.lyric)
-    if (rlrc) info.rlyric = this.fixExtendedLyricTimeTags(this.parseLyric(this.removeTag(rlrc)).lyric, info.lyric)
+    info.tlyric = this.parseExtended(tlrc, info)
+    info.rlyric = this.parseExtended(rlrc, info)
     return info
   },
 }

@@ -63,14 +63,16 @@ const parseLrcTimeLabel = (lrc: string) => {
 
 const buildAwlyric = (lrcData: LX.Music.LyricInfo) => {
   let lrc: string[] = []
+  // 静态译文首尾的空行也代表原文的一行，写入内嵌标签时不能 trim。
+  const encodeExtended = (text: string) => Buffer.from(lrcData.isUnsynced ? text : text.trim(), 'utf-8').toString('base64')
   if (lrcData.lyric) {
     lrc.push(`lrc:${Buffer.from(lrcData.lyric.trim(), 'utf-8').toString('base64')}`)
   }
   if (lrcData.tlyric) {
-    lrc.push(`tlrc:${Buffer.from(lrcData.tlyric.trim(), 'utf-8').toString('base64')}`)
+    lrc.push(`tlrc:${encodeExtended(lrcData.tlyric)}`)
   }
   if (lrcData.rlyric) {
-    lrc.push(`rlrc:${Buffer.from(lrcData.rlyric.trim(), 'utf-8').toString('base64')}`)
+    lrc.push(`rlrc:${encodeExtended(lrcData.rlyric)}`)
   }
   if (lrcData.lxlyric) {
     lrc.push(`awlrc:${Buffer.from(lrcData.lxlyric.trim(), 'utf-8').toString('base64')}`)
@@ -80,6 +82,7 @@ const buildAwlyric = (lrcData: LX.Music.LyricInfo) => {
 
 export const buildLyrics = (lrcData: LX.Music.LyricInfo, downloadAwlrc: boolean, downloadTlrc: boolean, downloadRlrc: boolean) => {
   if (!lrcData.tlyric && !lrcData.rlyric && !lrcData.lxlyric) return lrcData.lyric
+  if (lrcData.isUnsynced) return downloadAwlrc ? `${lrcData.lyric.trim()}\n\n${buildAwlyric(lrcData)}\n` : lrcData.lyric
 
   const lrcTimeLabels = parseLrcTimeLabel(lrcData.lyric)
 

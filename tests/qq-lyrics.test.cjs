@@ -181,6 +181,67 @@ test('untimed plain-text lyrics are kept for static display', async() => {
   assert.equal(h.requests.length, 1)
 })
 
+test('plain QQ translations and romanization survive parsing, caching and a local file round trip', async() => {
+  const api = sdkHarness(() => appReply({
+    lyric: '[ti:Title]\nFirst line\nSecond line',
+    trans: Buffer.from('[by:Translator]\n第一行\n第二行').toString('base64'),
+    roma: 'Dai ichi\nDai ni',
+  }))
+  const stored = cacheHarness({ cached: null, fetchLyrics: () => api.sdk.getLyric(song).promise })
+  const info = await stored.get()
+  assert.equal(info.tlyric, '第一行\n第二行')
+  assert.equal(info.rlyric, 'Dai ichi\nDai ni')
+  await flush()
+  const cached = await stored.get()
+  assert.equal(cached.rlyric, info.rlyric)
+  assert.equal(api.requests.length, 1)
+  const { local } = require('./helpers/source-matching.cjs').harness()
+  const { buildLyrics } = load('src/utils/lrcTools.ts')
+  const restored = local.parseLyric(buildLyrics(cached, true, true, true))
+  assert.equal(restored.lyric, info.lyric)
+  assert.equal(restored.tlyric, info.tlyric)
+  assert.equal(restored.rlyric, info.rlyric)
+  assert.equal(restored.isUnsynced, true)
+  const withGaps = buildLyrics({ ...info, tlyric: '\n第二行', rlyric: 'Dai ichi\n' }, true, true, true)
+  assert.equal(local.parseLyric(withGaps).tlyric, '\n第二行')
+  assert.equal(local.parseLyric(withGaps).rlyric, 'Dai ichi\n')
+  const edited = local.parseLyric(withGaps.replace('First line', 'User edit'))
+  assert.equal(edited.lyric, 'User edit\nSecond line')
+  assert.equal(edited.tlyric, undefined)
+  const timed = local.parseLyric(buildLyrics({ ...newLyrics, lxlyric: '[00:01.000]<0,500>hello' }, true, true, true))
+  assert.equal(timed.lyric, newLyrics.lyric)
+  assert.equal(timed.tlyric, newLyrics.tlyric)
+  assert.equal(timed.lxlyric, '[00:01.000]<0,500>hello')
+})
+
+test('plain lyric placeholders never shift the following translation and toggles remain independent', async() => {
+  const api = sdkHarness(index => index === 0 ? reply({ code: 500 }) : reply({
+    code: 0, lyric: 'Intro\nVerse\nEnd', trans: 'Intro\n正文\n///', roma: 'I\nV\nE',
+  }))
+  const info = await api.sdk.getLyric(song).promise
+  const h = await require('./helpers/lyric-runtime.cjs').harness(); const frame = h.frame()
+  h.api.setLyric(info.lyric, info.tlyric, info.rlyric, info.lxlyric, info.isUnsynced)
+  const extras = () => copy(h.render(frame).lines.map(line => line.extendedLyrics))
+  assert.deepEqual(extras(), [[], [], []])
+  h.api.toggleTranslation(true)
+  assert.deepEqual(extras(), [[], ['正文'], []])
+  h.api.toggleRoma(true)
+  assert.deepEqual(extras(), [['I'], ['正文', 'V'], ['E']])
+  h.api.toggleTranslation(false)
+  assert.deepEqual(extras(), [['I'], ['V'], ['E']])
+  assert.equal(h.render(frame).current.line, -1)
+  assert.equal(h.tasks.size, 0)
+  h.host.unmount(frame)
+})
+
+test('plain lyrics never guess alignment for mismatched, LRC or QRC translation lines', async() => {
+  for (const trans of ['One', '[00:01.000]One\n[00:02.000]Two', '[1000,500]One(1000,500)\n[2000,500]Two(2000,500)']) {
+    const info = await parser.parseLyric('First\nSecond', trans, 'A\nB')
+    assert.equal(info.tlyric, '')
+    assert.equal(info.rlyric, 'A\nB')
+  }
+})
+
 test('untimed plain-text web fallback lyrics are also usable', async() => {
   const h = sdkHarness(index => index === 0
     ? appReply({ lyric: '[offset:10]' })

@@ -90,13 +90,16 @@ const attachWords = (lines: Lines): Line[] => {
   })
 }
 
-const splitPlainLines = (text: string) => text.split(/\r\n|\r|\n/).map(line => line.trim()).filter(Boolean)
+const splitPlainLines = (text: string, expectedCount?: number) => {
+  const lines = text.split(/\r\n|\r|\n/).map(line => line.trim())
+  return lines.length === expectedCount ? lines : lines.filter(Boolean)
+}
 const buildStaticLines = (): Line[] | null => {
   if (!lyricText || (!unsynced && lyricTimeExp.test(lyricText))) return null
   const texts = splitPlainLines(lyricText)
   if (!texts.length) return null
-  const translations = showTranslation && translationText && !lyricTimeExp.test(translationText) ? splitPlainLines(translationText) : []
-  const roma = showRoma && romaText && !lyricTimeExp.test(romaText) ? splitPlainLines(romaText) : []
+  const translations = showTranslation && translationText && !lyricTimeExp.test(translationText) ? splitPlainLines(translationText, texts.length) : []
+  const roma = showRoma && romaText && !lyricTimeExp.test(romaText) ? splitPlainLines(romaText, texts.length) : []
   // 纯文本歌词没有时间轴：用负数时间标记为静态歌词，不参与逐句高亮和自动滚动。
   return texts.map((text, index) => ({
     time: -1,
