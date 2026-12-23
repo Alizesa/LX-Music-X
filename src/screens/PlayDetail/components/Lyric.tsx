@@ -46,20 +46,19 @@ const rgbaColor = (color: [number, number, number, number], opacity: number) =>
   `rgba(${color[0]}, ${color[1]}, ${color[2]}, ${(color[3] * opacity).toFixed(3)})`
 
 const buildWordCells = (words: LyricWord[]) => {
-  const cells: Array<{ text: string, start: number, end: number }> = []
+  const cells: Array<{ text: string, at: number }> = []
   for (const word of words) {
     const chars = Array.from(word.text)
     if (!chars.length) continue
     const duration = Math.max(0, word.end - word.start)
     if (chars.length === 1 || duration === 0) {
-      cells.push({ text: word.text, start: word.start, end: word.end })
+      cells.push({ text: word.text, at: (word.start + word.end) / 2 })
       continue
     }
     for (let index = 0; index < chars.length; index++) {
       cells.push({
         text: chars[index],
-        start: word.start + duration * index / chars.length,
-        end: word.start + duration * (index + 1) / chars.length,
+        at: word.start + duration * (index + 0.5) / chars.length,
       })
     }
   }
@@ -74,8 +73,8 @@ const WordLine = ({ words, activeColors, inactiveColors, size, textAlign, lineHe
   textAlign: 'center' | 'left' | 'right'
   lineHeight: number
 }) => {
-  const time = useLrcWordClock()
   const cells = useMemo(() => buildWordCells(words), [words])
+  const time = useLrcWordClock(cells)
   const fromColor = parseColor(inactiveColors.color)
   const toColor = parseColor(activeColors.color)
   const inactiveStyle = fromColor
@@ -92,7 +91,7 @@ const WordLine = ({ words, activeColors, inactiveColors, size, textAlign, lineHe
     }} textBreakStrategy="simple" color={inactiveColors.color} size={size}>
       {
         cells.map((cell, index) => {
-          const sung = time >= (cell.start + cell.end) / 2
+          const sung = time >= cell.at
           return <RNText key={index} style={sung ? activeStyle : inactiveStyle}>{cell.text}</RNText>
         })
       }

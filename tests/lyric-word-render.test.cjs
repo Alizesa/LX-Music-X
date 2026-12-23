@@ -10,9 +10,10 @@ const find = (tree, type) => {
   return [...(tree.type === type ? [tree] : []), ...find(tree.props?.children, type)]
 }
 
-const renderWordLine = ({ inactiveColor, activeColor, time = 1250 }) => {
+const renderWordLine = ({ inactiveColor, activeColor, opacity = 60, time = 1250 }) => {
   const host = hookHost(); host.react.useLayoutEffect = host.react.useEffect
   const frame = host.frame()
+  let cells
   const lines = [{
     time: 1000,
     text: 'hello world',
@@ -29,29 +30,25 @@ const renderWordLine = ({ inactiveColor, activeColor, time = 1250 }) => {
     '@/plugins/lyric': {
       useLrcSet: () => lines,
       useLrcPlay: () => ({ line: 0 }),
-      useLrcWordClock: () => time,
+      useLrcWordClock: changes => { cells = changes; return time },
     },
     '@/store/theme/hook': { useTheme: () => ({ 'c-primary': activeColor, 'c-350': inactiveColor, 'c-300': inactiveColor }) },
     '@/store/setting/hook': {
-      useSettingValue: key => key === 'playDetail.isWordByWordLyric'
-        ? true
-        : key === 'playDetail.style.align'
-          ? 'left'
-          : key.includes('FontSize') ? 220 : key.includes('Opacity') ? 60 : false,
+      useSettingValue: key => ({
+        'playDetail.isWordByWordLyric': true,
+        'playDetail.style.align': 'left',
+        'playDetail.style.lyricColor': inactiveColor,
+        'playDetail.style.lyricActiveColor': activeColor,
+        'playDetail.style.lyricOpacity': opacity,
+        'playDetail.vertical.style.lrcFontSize': 220,
+      })[key],
     },
     '@/components/common/Text': { default: 'Text', AnimatedColorText: 'AnimatedText' },
     '@/utils/tools': { createStyle: value => value },
     '@/utils/pixelRatio': { setSpText: value => value },
     './PlayLine': { default: 'PlayLine' },
     './useLyricScroll': { useLyricScroll: () => ({ flatListRef: { current: null }, playLineRef: { current: null }, ready: true }) },
-    './lrcColors': {
-      resolveLrcColors: ({ active }) => ({
-        color: active ? activeColor : inactiveColor,
-        translationColor: active ? activeColor : inactiveColor,
-        opacity: active ? 1 : 0.6,
-        translationOpacity: active ? 1 : 0.6,
-      }),
-    },
+    './lrcColors': load('src/screens/PlayDetail/components/lrcColors.ts'),
   }, {}).default
   const tree = host.render(frame, () => Lyric({ fontSizeSetting: 'playDetail.vertical.style.lrcFontSize' }))
   const flat = find(tree, 'FlatList')[0]
@@ -67,6 +64,7 @@ const renderWordLine = ({ inactiveColor, activeColor, time = 1250 }) => {
     host,
     frame,
     spans,
+    cells,
     close: () => { host.unmount(wordFrame); host.unmount(frame) },
   }
 }
@@ -74,6 +72,7 @@ const renderWordLine = ({ inactiveColor, activeColor, time = 1250 }) => {
 test('sung characters use the active style while the rest keep the unplayed color and opacity', () => {
   const h = renderWordLine({ inactiveColor: 'rgba(0, 0, 0, 1)', activeColor: 'rgba(0, 0, 0, 1)' })
   assert.equal(h.spans.length, 11)
+  assert.deepEqual(Array.from(h.cells.slice(0, 5), cell => cell.at), [1050, 1150, 1250, 1350, 1450])
   assert.equal(h.spans[2].props.style.color, 'rgba(0, 0, 0, 1.000)')
   assert.equal(h.spans[3].props.style.color, 'rgba(0, 0, 0, 0.600)')
   h.close()
@@ -84,5 +83,14 @@ test('word progress switches between both configured colors and their opacity', 
   assert.equal(h.spans.length, 11)
   assert.equal(h.spans[2].props.style.color, 'rgba(1, 2, 3, 1.000)')
   assert.equal(h.spans[3].props.style.color, 'rgba(100, 100, 100, 0.600)')
+  h.close()
+})
+
+test('identical colors at full user opacity stay identical without adding a decoration', () => {
+  const h = renderWordLine({ inactiveColor: '#fff', activeColor: '#fff', opacity: 100 })
+  for (const span of h.spans) {
+    assert.equal(span.props.style.color, 'rgba(255, 255, 255, 1.000)')
+    assert.equal(span.props.style.textDecorationLine, undefined)
+  }
   h.close()
 })

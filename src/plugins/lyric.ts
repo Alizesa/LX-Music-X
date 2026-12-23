@@ -232,6 +232,7 @@ export const setLyric = (lyric: string, translation = '', romalrc = '', wordLyri
     // 暂停后才收到歌词时不会再有 play 事件，也需要校准并显示当前句。
     if (currentLines.length) void syncPosition()
   } else clearParsed()
+  notifyClock()
 }
 export const setPlaybackRate = (playbackRate: number) => {
   if (!Number.isFinite(playbackRate) || playbackRate <= 0 || playbackRate === rate) return
@@ -292,50 +293,40 @@ export const useLrcPlay = (autoUpdate = true) => {
   return info
 }
 
-export const useLrcWordClock = (enabled = true) => {
+/** 字色只在每个字的中点切换。间奏只等下一个切换点，唱完后等换行或重新定位。 */
+export const useLrcWordClock = (cells: ReadonlyArray<{ at: number }>) => {
   const visible = useScreenVisible()
-  const [time, setTime] = useState(() => getLrcPlaybackTime())
+  const [time, setTime] = useState(getLrcPlaybackTime)
   useEffect(() => {
-    if (!visible || !enabled) return
+    if (!visible) return
     let alive = true
-    let frame: number | null = null
-    let lastSample = 0
+    let timer: ReturnType<typeof setTimeout> | undefined
     const update = () => {
       if (!alive) return
-      const next = getLrcPlaybackTime()
-      setTime(prev => prev === next ? prev : next)
-    }
-    const loop = () => {
-      frame = null
-      if (!alive) return
-      const now = clockNow()
-      if (now - lastSample >= 16) {
-        lastSample = now
-        update()
+      if (timer != null) clearTimeout(timer)
+      timer = undefined
+      const now = getLrcPlaybackTime()
+      setTime(now)
+      if (!playing || !observing || staticMode) return
+
+      // 时间标签可能重叠或逆序；不能假设第一个未唱字就是下一个变化点。
+      let next = Infinity
+      for (const cell of cells) {
+        if (cell.at > now && cell.at < next) next = cell.at
       }
-      if (playing) frame = requestAnimationFrame(loop)
-    }
-    const schedule = () => {
-      if (!alive || frame != null || !playing) return
-      frame = requestAnimationFrame(loop)
-    }
-    const onClock = () => {
-      if (!playing && frame != null) {
-        cancelAnimationFrame(frame)
-        frame = null
+      if (Number.isFinite(next)) {
+        const delay = Math.min(2_147_483_647, Math.ceil((next - now) / rate))
+        timer = setTimeout(update, delay)
       }
-      update()
-      schedule()
     }
-    clockHooks.add(onClock)
+    clockHooks.add(update)
     update()
-    schedule()
     return () => {
       alive = false
-      clockHooks.delete(onClock)
-      if (frame != null) cancelAnimationFrame(frame)
+      clockHooks.delete(update)
+      if (timer != null) clearTimeout(timer)
     }
-  }, [visible, enabled])
+  }, [visible, cells])
   return time
 }
 
