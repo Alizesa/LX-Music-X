@@ -56,6 +56,7 @@ const state: InitState = {
     tlrc: null,
     rlrc: null,
     lxlrc: null,
+    isUnsynced: false,
     rawlrc: null,
     // url: null,
     name: '',

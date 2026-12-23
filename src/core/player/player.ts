@@ -321,6 +321,18 @@ export const handleMusicSourceChange = () => {
   setMusicUrl(musicInfo)
 }
 
+const setPlayerLyrics = (info: LX.Player.LyricInfo) => {
+  setMusicInfo({
+    lrc: info.lyric,
+    tlrc: info.tlyric ?? null,
+    lxlrc: info.lxlyric ?? null,
+    rlrc: info.rlyric ?? null,
+    rawlrc: info.rawlrcInfo.lyric,
+    isUnsynced: !!info.isUnsynced,
+  })
+  global.app_event.lyricUpdated()
+}
+
 // 恢复上次播放的状态
 const handleRestorePlay = async(restorePlayInfo: LX.Player.SavedPlayInfo) => {
   const playMusicInfo = playerState.playMusicInfo
@@ -348,14 +360,7 @@ const handleRestorePlay = async(restorePlayInfo: LX.Player.SavedPlayInfo) => {
 
   void getLyricInfo({ musicInfo, signal }).then((lyricInfo) => {
     if (!isCurrent()) return
-    setMusicInfo({
-      lrc: lyricInfo.lyric,
-      tlrc: lyricInfo.tlyric,
-      lxlrc: lyricInfo.lxlyric,
-      rlrc: lyricInfo.rlyric,
-      rawlrc: lyricInfo.rawlrcInfo.lyric,
-    })
-    global.app_event.lyricUpdated()
+    setPlayerLyrics(lyricInfo)
   }).catch((err) => {
     console.log(err)
     if (!isCurrent()) return
@@ -384,14 +389,7 @@ const debouncePlay = debounceBackgroundTimer((playback: typeof playerState.playM
 
   void getLyricInfo({ musicInfo, signal }).then((lyricInfo) => {
     if (!isCurrent()) return
-    setMusicInfo({
-      lrc: lyricInfo.lyric,
-      tlrc: lyricInfo.tlyric,
-      lxlrc: lyricInfo.lxlyric,
-      rlrc: lyricInfo.rlyric,
-      rawlrc: lyricInfo.rawlrcInfo.lyric,
-    })
-    global.app_event.lyricUpdated()
+    setPlayerLyrics(lyricInfo)
   }).catch((err) => {
     console.log(err)
     if (!isCurrent()) return

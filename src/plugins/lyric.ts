@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import Lyric, { type Line as BaseLine, type Lines } from 'lrc-file-parser'
 import { useScreenVisible } from '@/utils/hooks/useScreenVisible'
+import { lyricTimeExp, normalizeLyricTimes, readLyricLine } from '@/utils/lyricTime'
 
 export interface LyricWord {
   text: string
@@ -26,6 +27,7 @@ let lyricText = ''
 let translationText = ''
 let romaText = ''
 let wordLyricText = ''
+let unsynced = false
 let parsedWordMap: Map<number, LyricWord[]> | null = null
 let showTranslation = false
 let showRoma = false
@@ -39,19 +41,13 @@ let positionAt = 0
 let rate = 1
 let readPosition: (() => Promise<number>) | undefined
 
-const parseTimestampMs = (minutes: string, seconds: string, fraction?: string) =>
-  Number(minutes) * 60_000 + Number(seconds) * 1_000 + Number((fraction ?? '').padEnd(3, '0'))
-
 const parseWordLyrics = (text: string) => {
   const map = new Map<number, LyricWord[]>()
   if (!text) return map
-  for (const rawLine of text.replace(/\r/g, '').split('\n')) {
-    const line = rawLine.trim()
+  for (const rawLine of text.split(/\r\n|\r|\n/)) {
+    const line = readLyricLine(rawLine)
     if (!line) continue
-    const timeMatch = /^\[(\d{1,3}):(\d{2})(?:[.:](\d{1,3}))?\]/.exec(line)
-    if (!timeMatch) continue
-    const lineStart = parseTimestampMs(timeMatch[1], timeMatch[2], timeMatch[3])
-    const body = line.slice(timeMatch[0].length)
+    const body = line.text
     const tags: Array<{ offset: number, duration: number, start: number, end: number }> = []
     const tagRxp = /<(-?\d+),(-?\d+)(?:,-?\d+)?>/g
     let match: RegExpExecArray | null
@@ -64,19 +60,21 @@ const parseWordLyrics = (text: string) => {
       })
     }
     if (!tags.length) continue
-    const words: LyricWord[] = []
     const prefix = body.slice(0, tags[0].start)
-    for (let index = 0; index < tags.length; index++) {
-      const tag = tags[index]
-      const nextStart = index + 1 < tags.length ? tags[index + 1].start : body.length
-      let wordText = body.slice(tag.end, nextStart)
-      if (index === 0) wordText = prefix + wordText
-      if (!wordText) continue
-      const start = Math.max(0, lineStart + tag.offset)
-      const duration = Math.max(0, tag.duration)
-      words.push({ text: wordText, start, end: start + duration })
+    for (const lineStart of line.times) {
+      const words: LyricWord[] = []
+      for (let index = 0; index < tags.length; index++) {
+        const tag = tags[index]
+        const nextStart = index + 1 < tags.length ? tags[index + 1].start : body.length
+        let wordText = body.slice(tag.end, nextStart)
+        if (index === 0) wordText = prefix + wordText
+        if (!wordText) continue
+        const start = Math.max(0, lineStart + tag.offset)
+        const duration = Math.max(0, tag.duration)
+        words.push({ text: wordText, start, end: start + duration })
+      }
+      if (words.length) map.set(lineStart, words)
     }
-    if (words.length) map.set(lineStart, words)
   }
   return map
 }
@@ -92,14 +90,13 @@ const attachWords = (lines: Lines): Line[] => {
   })
 }
 
-const hasTimedLyric = (text: string) => /\[\d{1,3}(?::\d{1,3}){1,2}(?:\.\d{1,3})?\]/.test(text)
-const splitPlainLines = (text: string) => text.replace(/\r/g, '').split('\n').map(line => line.trim()).filter(Boolean)
+const splitPlainLines = (text: string) => text.split(/\r\n|\r|\n/).map(line => line.trim()).filter(Boolean)
 const buildStaticLines = (): Line[] | null => {
-  if (!lyricText || hasTimedLyric(lyricText)) return null
+  if (!lyricText || (!unsynced && lyricTimeExp.test(lyricText))) return null
   const texts = splitPlainLines(lyricText)
   if (!texts.length) return null
-  const translations = showTranslation && translationText && !hasTimedLyric(translationText) ? splitPlainLines(translationText) : []
-  const roma = showRoma && romaText && !hasTimedLyric(romaText) ? splitPlainLines(romaText) : []
+  const translations = showTranslation && translationText && !lyricTimeExp.test(translationText) ? splitPlainLines(translationText) : []
+  const roma = showRoma && romaText && !lyricTimeExp.test(romaText) ? splitPlainLines(romaText) : []
   // 纯文本歌词没有时间轴：用负数时间标记为静态歌词，不参与逐句高亮和自动滚动。
   return texts.map((text, index) => ({
     time: -1,
@@ -158,9 +155,9 @@ const ensureParsed = () => {
   staticMode = false
   parsedWordMap = parseWordLyrics(wordLyricText)
   const extended: string[] = []
-  if (showTranslation && translationText) extended.push(translationText)
-  if (showRoma && romaText) extended.push(romaText)
-  getParser().setLyric(lyricText, extended)
+  if (showTranslation && translationText) extended.push(normalizeLyricTimes(translationText))
+  if (showRoma && romaText) extended.push(normalizeLyricTimes(romaText))
+  getParser().setLyric(normalizeLyricTimes(lyricText), extended)
 }
 const clearParsed = () => {
   parser?.pause()
@@ -216,7 +213,7 @@ export const init = async(readCurrentPosition?: () => Promise<number>) => {
   getParser().setPlaybackRate(rate)
 }
 
-export const setLyric = (lyric: string, translation = '', romalrc = '', wordLyric = '') => {
+export const setLyric = (lyric: string, translation = '', romalrc = '', wordLyric = '', isUnsynced = false) => {
   revision++
   playing = false
   setPosition(0)
@@ -224,6 +221,7 @@ export const setLyric = (lyric: string, translation = '', romalrc = '', wordLyri
   translationText = translation
   romaText = romalrc
   wordLyricText = wordLyric
+  unsynced = isUnsynced
   parsedWordMap = null
   parsed = false
   if (observing) {

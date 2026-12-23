@@ -123,11 +123,12 @@ test('metadata and playback position still restore for the current song', async(
   const h = restoreHarness()
   await h.api.playList('queue', 0)
   h.pic.resolve('restored-cover')
-  h.lyric.resolve({ lyric: 'restored-lyric', rawlrcInfo: { lyric: 'raw' } })
+  h.lyric.resolve({ lyric: 'restored-lyric', isUnsynced: true, rawlrcInfo: { lyric: 'raw' } })
   h.timers.forEach(fn => fn())
   await flush()
   assert.equal(h.state.musicInfo.pic, 'restored-cover')
   assert.equal(h.state.musicInfo.lrc, 'restored-lyric')
+  assert.equal(h.state.musicInfo.isUnsynced, true)
   assert.deepEqual(h.events, [[23, 180]])
 })
 

@@ -34,8 +34,8 @@ export const init = async() => {
  * @param lyric lyric str
  * @param translation lyric translation
  */
-const handleSetLyric = async(lyric: string, translation = '', romalrc = '', wordLyric = '') => {
-  lrcSetLyric(lyric, translation, romalrc, wordLyric)
+const handleSetLyric = async(lyric: string, translation = '', romalrc = '', wordLyric = '', isUnsynced = false) => {
+  lrcSetLyric(lyric, translation, romalrc, wordLyric, isUnsynced)
   await setDesktopLyric(lyric, translation, romalrc)
   if (settingState.setting['player.isShowBluetoothFullLyric']) {
     void updateNowPlayingTitles({
@@ -112,16 +112,9 @@ export const play = () => {
 
 
 export const setLyric = async() => {
-  if (!playerState.musicInfo.id) return
-  if (playerState.musicInfo.lrc) {
-    let tlrc = ''
-    let rlrc = ''
-    let lxlrc = ''
-    if (playerState.musicInfo.tlrc) tlrc = playerState.musicInfo.tlrc
-    if (playerState.musicInfo.rlrc) rlrc = playerState.musicInfo.rlrc
-    if (playerState.musicInfo.lxlrc) lxlrc = playerState.musicInfo.lxlrc
-    await handleSetLyric(playerState.musicInfo.lrc, tlrc, rlrc, lxlrc)
-  }
+  const { id, lrc, tlrc, rlrc, lxlrc, isUnsynced } = playerState.musicInfo
+  if (!id) return
+  if (lrc) await handleSetLyric(lrc, tlrc ?? '', rlrc ?? '', lxlrc ?? '', isUnsynced)
 
   if (playerState.isPlay) play()
 }

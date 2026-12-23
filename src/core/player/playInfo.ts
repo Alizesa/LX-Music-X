@@ -71,15 +71,13 @@ export const getPlayIndex = (listId: string | null, musicInfo: LX.Download.ListI
   }
 }
 
+const emptyLyrics = { lrc: null, tlrc: null, rlrc: null, lxlrc: null, rawlrc: null, isUnsynced: false }
+
 export const resetPlayerMusicInfo = () => {
   setMusicInfo({
     id: null,
     pic: null,
-    lrc: null,
-    tlrc: null,
-    rlrc: null,
-    lxlrc: null,
-    rawlrc: null,
+    ...emptyLyrics,
     name: '',
     singer: '',
     album: '',
@@ -88,28 +86,14 @@ export const resetPlayerMusicInfo = () => {
 
 const setPlayerMusicInfo = (musicInfo: LX.Music.MusicInfo | LX.Download.ListItem | null) => {
   if (musicInfo) {
-    setMusicInfo('progress' in musicInfo ? {
+    const song = 'progress' in musicInfo ? musicInfo.metadata.musicInfo : musicInfo
+    setMusicInfo({
       id: musicInfo.id,
-      pic: musicInfo.metadata.musicInfo.meta.picUrl,
-      name: musicInfo.metadata.musicInfo.name,
-      singer: musicInfo.metadata.musicInfo.singer,
-      album: musicInfo.metadata.musicInfo.meta.albumName ?? '',
-      lrc: null,
-      tlrc: null,
-      rlrc: null,
-      lxlrc: null,
-      rawlrc: null,
-    } : {
-      id: musicInfo.id,
-      pic: musicInfo.meta.picUrl,
-      name: musicInfo.name,
-      singer: musicInfo.singer,
-      album: musicInfo.meta.albumName ?? '',
-      lrc: null,
-      tlrc: null,
-      rlrc: null,
-      lxlrc: null,
-      rawlrc: null,
+      pic: song.meta.picUrl,
+      name: song.name,
+      singer: song.singer,
+      album: song.meta.albumName ?? '',
+      ...emptyLyrics,
     })
   } else resetPlayerMusicInfo()
 }

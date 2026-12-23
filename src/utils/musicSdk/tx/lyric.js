@@ -5,6 +5,7 @@ import { requestMsg } from '../../message'
 import { decodeQrc } from './qrcDecode'
 import { throwIfAborted } from '@/utils/abort'
 import { isReadableLyric, readQQLyricPayload } from '@/utils/qqLyricText'
+import { formatLyricTime, lyricTimeExp, readLyricLine } from '@/utils/lyricTime'
 
 const decodeLyricText = async(raw, signal) => {
   throwIfAborted(signal)
@@ -24,34 +25,17 @@ export const decodeLyric = async(lrc, tlrc, rlrc, signal) => {
   return { lyric, tlyric, rlyric }
 }
 
-const normalizedTime = /^\[\d+:\d{2}\.\d{3}\]/m
 const parseTools = {
   rxps: {
     lineTime: /^\[(\d+),\d+\]/,
-    lrcTimes: /\[(\d+:\d{2}(?:[.:]\d{1,3})?)\]/g,
     wordTime: /\(\d+,\d+\)/,
     wordTimeAll: /(\(\d+,\d+\))/g,
-  },
-  msFormat(timeMs) {
-    if (!Number.isFinite(timeMs)) return ''
-    const ms = timeMs % 1000
-    const m = Math.floor(timeMs / 60000).toString().padStart(2, '0')
-    const s = Math.floor(timeMs / 1000 % 60).toString().padStart(2, '0')
-    return `[${m}:${s}.${String(ms).padStart(3, '0')}]`
-  },
-  getIntv(interval) {
-    const result = /^(\d+):(\d{2})(?:[.:](\d{1,3}))?$/.exec(interval)
-    if (!result) return NaN
-    return (Number(result[1]) * 60 + Number(result[2])) * 1000 + Number((result[3] ?? '').padEnd(3, '0'))
   },
   parseLrc(lrc) {
     const lines = []
     for (const line of lrc.split('\n')) {
-      const text = line.replace(this.rxps.lrcTimes, '').trim()
-      for (const match of line.matchAll(this.rxps.lrcTimes)) {
-        const time = this.getIntv(match[1])
-        if (Number.isFinite(time)) lines.push({ time, text })
-      }
+      const parsed = readLyricLine(line)
+      if (parsed) for (const time of parsed.times) lines.push({ time, text: parsed.text })
     }
     return lines.sort((a, b) => a.time - b.time)
   },
@@ -66,13 +50,14 @@ const parseTools = {
           lxlrcLines.push(line)
           lrcLines.push(line)
         }
-        for (const { time, text } of this.parseLrc(line)) lrcLines.push(`${this.msFormat(time)}${text}`)
+        const parsed = readLyricLine(line)
+        if (parsed) for (const time of parsed.times) lrcLines.push(`${formatLyricTime(time)}${parsed.text}`)
         continue
       }
 
       const startMsTime = Number(result[1])
-      const startTimeStr = this.msFormat(startMsTime)
-      if (!startTimeStr) continue
+      if (!Number.isFinite(startMsTime)) continue
+      const startTimeStr = formatLyricTime(startMsTime)
       const words = line.replace(this.rxps.lineTime, '')
       lrcLines.push(`${startTimeStr}${words.replace(this.rxps.wordTimeAll, '')}`)
 
@@ -130,7 +115,7 @@ const parseTools = {
           distance = delta
         }
       }
-      if (nearest && nearest.text !== line.text) lines.push(`${this.msFormat(line.time)}${nearest.text}`)
+      if (nearest && nearest.text !== line.text) lines.push(`${formatLyricTime(line.time)}${nearest.text}`)
     }
     return lines.join('\n')
   },
@@ -145,7 +130,7 @@ const parseTools = {
     if (lrc) {
       const rawLyric = this.removeTag(lrc)
       Object.assign(info, this.parseLyric(rawLyric))
-      if (!normalizedTime.test(info.lyric)) {
+      if (!lyricTimeExp.test(info.lyric)) {
         const plain = this.buildPlainLyric(rawLyric)
         if (plain) {
           info.lyric = plain
@@ -173,11 +158,11 @@ export default {
     throwIfAborted(signal)
     const info = parseTools.parse(lyric, tlyric, rlyric)
     // 同一响应有时另带逐字正文。优先利用已有时间轴，不重取翻译或额外请求网页。
-    if (typeof alternate == 'string' && alternate !== lrc && !normalizedTime.test(info.lyric)) {
+    if (typeof alternate == 'string' && alternate !== lrc && !lyricTimeExp.test(info.lyric)) {
       const other = await decodeLyricText(alternate, signal)
       throwIfAborted(signal)
       const timed = parseTools.parse(other, tlyric, rlyric)
-      if (normalizedTime.test(timed.lyric)) return timed
+      if (lyricTimeExp.test(timed.lyric)) return timed
     }
     return info
   },
@@ -224,7 +209,7 @@ export default {
           const data = body.req.data
           const info = await this.parseLyric(data?.lyric || data?.qrc, data?.trans, data?.roma, this.requestSignal, data?.qrc)
           throwIfCancelled()
-          if (info.isUnsynced || normalizedTime.test(info.lyric)) return info
+          if (info.isUnsynced || lyricTimeExp.test(info.lyric)) return info
         } catch (error) {
           throwIfCancelled()
           if (!songmid) throw error
@@ -236,7 +221,7 @@ export default {
         if (body?.code !== 0) throw new Error('Get lyric failed')
         const info = await this.parseLyric(body.lyric, body.trans, body.roma)
         throwIfCancelled()
-        if (!info.isUnsynced && !normalizedTime.test(info.lyric)) throw new Error('Get lyric failed')
+        if (!info.isUnsynced && !lyricTimeExp.test(info.lyric)) throw new Error('Get lyric failed')
         // 网页接口的内容可能缺翻译/逐字时间，只作临时缓存；下次加载仍可重试主接口。
         return { ...info, qqLyricVersion: 0 }
       })().catch(error => {

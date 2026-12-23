@@ -15,6 +15,7 @@ import { getCachedQQMusicPlaybackMembership } from '@/utils/qqMusicMembership'
 import { getQQMusicUrlByAccount } from '@/core/qqMusicUrl'
 import { QQ_LYRIC_CACHE_VERSION } from '@/config/constant'
 import { readQQLyricPayload } from '@/utils/qqLyricText'
+import { lyricTimeExp as existTimeExp } from '@/utils/lyricTime'
 import { getEnabledMusicSourceIds, getMusicUrlByPriority, isMusicUrlFailed, markMusicUrlFailed, prepareMusicUrl, type MusicUrlRequestOptions, type OnlineMusicUrl, type ValidateMusicUrl } from './sourcePriority'
 import { getMusicUrlCacheContext } from '@/utils/musicUrlCache'
 import { playbackLog, type PlaybackLogContext } from '@/utils/playbackLog'
@@ -30,7 +31,7 @@ interface MatchingTask {
   cancel: () => void
 }
 const getOtherSourcePromises = new Map<string, MatchingTask>()
-export const existTimeExp = /\[\d{1,2}:.*\d{1,4}\]/
+export { existTimeExp }
 export const isUsableLyricInfo = (lyricInfo: Pick<LX.Music.LyricInfo, 'lyric' | 'isUnsynced'>) =>
   lyricInfo.isUnsynced ? !!lyricInfo.lyric?.trim() : existTimeExp.test(lyricInfo.lyric ?? '')
 const otherSourceCache = new Map<string, LX.Music.MusicInfoOnline[]>()

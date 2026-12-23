@@ -34,6 +34,7 @@ const load = (file, mocks = {}) => {
       if (name === '@/core/musicUrlValidation' && !Object.hasOwn(mocks, name)) return require('./helpers/load.cjs').load('src/core/musicUrlValidation.ts', { '@/utils/nativeModules/remoteAudio': {} })
       if (name === '@/utils/qqMusicMembership' && !Object.hasOwn(mocks, name)) return require('./helpers/load.cjs').load('src/utils/qqMusicMembership.ts')
       if (name === '@/utils/qqLyricText') return load('src/utils/qqLyricText.ts')
+      if (name === '@/utils/lyricTime') return load('src/utils/lyricTime.ts')
       assert.ok(Object.hasOwn(mocks, name), `Unexpected import: ${name}`)
       return mocks[name]
     },
@@ -137,6 +138,14 @@ test('LRC with repeated timestamps and colon fractions retains each translated o
   const info = await parser.parseLyric('[00:01.1][00:05:01]Original', '[00:01.10][00:05.010]译文')
   assert.equal(info.lyric, '[00:01.100]Original\n[00:05.010]Original')
   assert.equal(info.tlyric, '[00:01.100]译文\n[00:05.010]译文')
+})
+
+test('only a leading time field turns a QQ lyric into timed lines, including seconds-only tags', async() => {
+  const plain = await parser.parseLyric('Title [1:2]\nMeet at [12:34]')
+  assert.equal(plain.isUnsynced, true)
+  assert.equal(plain.lyric, 'Title [1:2]\nMeet at [12:34]')
+  const timed = await parser.parseLyric('[1.000][3.000]time [12:34]\n[00:01:05.6]last')
+  assert.equal(timed.lyric, '[00:01.000]time [12:34]\n[00:03.000]time [12:34]\n[01:05.600]last')
 })
 
 test('QQ lyrics use the MusicOne request parameters and can resolve a song by MID alone', async() => {
@@ -336,6 +345,13 @@ test('an old QQ lyric cache refreshes once and persists the recovered translatio
 test('a current QQ cache with no translation remains reusable', async() => {
   const h = cacheHarness({ cached: { ...newLyrics, tlyric: '' } })
   assert.equal((await h.get()).tlyric, '')
+  assert.equal(h.requests(), 0)
+})
+
+test('a valid seconds-only time field is also usable from cache', async() => {
+  const cached = { ...newLyrics, lyric: '[1.000]first\n[3.000]second' }
+  const h = cacheHarness({ cached })
+  assert.equal((await h.get()).lyric, cached.lyric)
   assert.equal(h.requests(), 0)
 })
 

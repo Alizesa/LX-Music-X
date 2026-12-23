@@ -10,6 +10,7 @@ declare global {
         tlrc: string | null
         rlrc: string | null
         lxlrc: string | null
+        isUnsynced: boolean
         rawlrc: string | null
         // url: string | null
         name: string

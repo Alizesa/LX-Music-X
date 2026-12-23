@@ -362,6 +362,53 @@ test('hidden word-timed lyrics release parsed word ranges', () => {
   assert.equal(result.status, 0, result.stderr || result.stdout)
 })
 
+test('seconds-only, fractional and colon tags drive the same rows and word times as ordinary LRC', async() => {
+  const h = await harness(); const frame = h.frame()
+  const lrc = '[1.000]first\n[3.000]second\n[00:05]third\n[00:08:05]fourth\n[00:00:09.2]fifth'
+  h.api.setLyric(lrc, '[00:01.000]translation', '', '[1.000]<0,200>first\n[3.000]<120,300>second')
+  h.api.toggleTranslation(true); h.setPosition(3500); h.api.play(3500)
+  h.render(frame); await flush()
+  const view = h.render(frame)
+  assert.deepEqual(Array.from(view.lines, line => line.time), [1000, 3000, 5000, 8050, 9200])
+  assert.equal(view.lines[0].extendedLyrics[0], 'translation')
+  assert.equal(view.lines[1].words[0].start, 3120)
+  assert.equal(view.current.text, 'second')
+  h.api.setLyric('[1.000]first\n[3.000]second')
+  await flush()
+  assert.equal(h.render(frame).current.text, 'second')
+  h.host.unmount(frame)
+})
+
+test('brackets in plain text are not mistaken for a timeline', async() => {
+  const h = await harness(); const frame = h.frame()
+  h.api.setLyric('First\nTitle [1:2]\nMeet [12:34.500] here')
+  h.render(frame); await flush()
+  const view = h.render(frame)
+  assert.deepEqual(Array.from(view.lines, line => line.text), ['First', 'Title [1:2]', 'Meet [12:34.500] here'])
+  assert.equal(view.current.line, -1)
+  h.host.unmount(frame)
+})
+
+test('an explicit unsynced flag reaches the display engine and resets for the next song', async() => {
+  const h = await harness(); const frame = h.frame()
+  const state = { isPlay: false, musicInfo: { id: 'plain', lrc: '[00:01.000]keep this label\nNext', isUnsynced: true } }
+  const core = load('src/core/lyric.ts', {
+    '@/plugins/lyric': h.api,
+    '@/core/desktopLyric': { setDesktopLyric: async() => {} },
+    '@/plugins/player': {},
+    '@/store/player/state': { default: state },
+    '@/store/setting/state': { default: { setting: {} } },
+    '@/plugins/player/utils': {},
+  })
+  h.render(frame); await core.setLyric(); await flush()
+  assert.equal(h.render(frame).lines[0].text, '[00:01.000]keep this label')
+  assert.equal(h.render(frame).current.line, -1)
+  state.musicInfo = { id: 'timed', lrc: '[1.000]first\n[3.000]second', isUnsynced: false }
+  h.setPosition(3500); await core.setLyric(); await flush()
+  assert.equal(h.render(frame).current.text, 'second')
+  h.host.unmount(frame)
+})
+
 test('untimed lyrics render as a static list without scheduling playback', async() => {
   const h = await harness({ scroll: true }); const frame = h.frame()
   h.api.setLyric('第一行\n第二行')

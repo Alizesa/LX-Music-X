@@ -21,6 +21,7 @@ const load = (file, mocks = {}) => {
       if (name === 'react-native-background-timer' && !Object.hasOwn(mocks, name)) return { default: { setTimeout, clearTimeout } }
       if (name === '@/utils/qqMusicMembership' && !Object.hasOwn(mocks, name)) return require('./helpers/load.cjs').load('src/utils/qqMusicMembership.ts')
       if (name === '@/utils/qqLyricText') return require('./helpers/load.cjs').load('src/utils/qqLyricText.ts')
+      if (name === '@/utils/lyricTime') return require('./helpers/load.cjs').load('src/utils/lyricTime.ts')
       assert.ok(Object.hasOwn(mocks, name), `Unexpected import: ${name}`)
       return mocks[name]
     },

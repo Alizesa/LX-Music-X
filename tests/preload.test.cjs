@@ -29,6 +29,7 @@ const load = (file, mocks = {}, globals = {}) => {
       if (name === '@/core/musicUrlValidation' && !Object.hasOwn(mocks, name)) return shared('src/core/musicUrlValidation.ts', { '@/utils/nativeModules/remoteAudio': {} })
       if (name === '@/utils/qqMusicMembership' && !Object.hasOwn(mocks, name)) return require('./helpers/load.cjs').load('src/utils/qqMusicMembership.ts')
       if (name === '@/utils/qqLyricText') return shared('src/utils/qqLyricText.ts')
+      if (name === '@/utils/lyricTime') return shared('src/utils/lyricTime.ts')
       assert.ok(Object.hasOwn(mocks, name), `Unexpected import ${name} in ${file}`)
       return mocks[name]
     },
