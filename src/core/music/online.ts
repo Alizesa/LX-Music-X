@@ -129,6 +129,8 @@ export const getLyricInfo = async({ musicInfo, isRefresh, allowToggleSource = tr
       allowToggleSource: cached ? false : allowToggleSource,
     })
     throwIfAborted(signal)
+    // 自动升级时，即使主接口暂时只给纯文本，也不要丢掉可用的同步歌词。
+    if (cached && !cached.isUnsynced && lyricInfo.isUnsynced) return waitForPromise(buildLyricInfo(cached, signal), signal)
     // 网页结果不能覆盖已有时间轴或译文；只有旧的单语纯文本可能本身就被误解码。
     if (cached && isLyricCacheStale(targetMusicInfo, lyricInfo)) {
       const plainOnly = cached.isUnsynced && !cached.tlyric && !cached.rlyric && !cached.lxlyric

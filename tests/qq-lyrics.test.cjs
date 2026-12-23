@@ -304,6 +304,39 @@ test('a timed alternative in the same response wins over invalid or plain text w
   }
 })
 
+test('ordinary LRC can borrow matching word ranges from the same QQ response without losing its offset or translation', async() => {
+  const h = sdkHarness(() => appReply({
+    lyric: '[offset:50]\n[00:01]abc\n[00:03]Keep',
+    qrc: '[1000,400]a(1000,100)bc(1100,300)\n[3000,400]Different(3000,400)',
+    trans: '[00:01]翻译\n[00:03]保留',
+  }))
+  const info = await h.sdk.getLyric(song).promise
+  assert.equal(info.lyric, '[offset:50]\n[00:01.000]abc\n[00:03.000]Keep')
+  assert.equal(info.tlyric, '[00:01.000]翻译\n[00:03.000]保留')
+  assert.equal(info.lxlyric, '[00:01.000]<0,100>a<100,300>bc')
+  assert.equal(h.requests.length, 1)
+  const suffix = await parser.parseLyric('[1000,500]hello(1000,500)!')
+  assert.equal(suffix.lyric, '[00:01.000]hello!')
+  assert.equal(suffix.lxlyric, '[00:01.000]<0,500>hello!')
+})
+
+test('empty time labels do not count as lyrics or hide plain lines, and lone CR separates timed lines', async() => {
+  const h = sdkHarness(index => index === 0 ? appReply({ lyric: '[00:00.000]\n[1000,1000](1000,1000)' }) : reply({ code: 0, lyric: '[00:02]Web' }))
+  assert.equal((await h.sdk.getLyric(song).promise).lyric, '[00:02.000]Web')
+  const plain = await parser.parseLyric('[00:00.000]\nFirst\nSecond')
+  assert.equal(plain.isUnsynced, true)
+  assert.equal(plain.lyric, 'First\nSecond')
+  const timed = await parser.parseLyric('[00:01]First\r[00:02]Second', '[00:01]一\r[00:02]二')
+  assert.equal(timed.lyric, '[00:01.000]First\n[00:02.000]Second')
+  assert.equal(timed.tlyric, '[00:01.000]一\n[00:02.000]二')
+})
+
+test('plain extended fields retain actual leading and trailing blank rows', async() => {
+  const info = await parser.parseLyric('One\nTwo', '\n第二行', 'ichi\n')
+  assert.equal(info.tlyric, '\n第二行')
+  assert.equal(info.rlyric, 'ichi\n')
+})
+
 test('a rejected main request falls back to web lyrics, including its translation', async() => {
   const h = sdkHarness(index => index === 0
     ? reply({ code: 0, req: { code: 500 } })
@@ -469,6 +502,16 @@ test('an undecodable main response cannot overwrite an existing translation or w
   assert.equal((await h.get()).lxlyric, cached.lxlyric)
   await flush()
   assert.deepEqual(h.cached(), cached)
+})
+
+test('a plain main response does not erase a working cached timeline on automatic upgrade', async() => {
+  const cached = { ...oldLyrics, tlyric: translated, lxlyric: '[00:01.000]<0,1000>hello' }
+  const api = sdkHarness(() => appReply({ lyric: 'Just a plain line' }))
+  const h = cacheHarness({ cached, fetchLyrics: () => api.sdk.getLyric(song).promise })
+  assert.equal((await h.get()).lxlyric, cached.lxlyric)
+  await flush()
+  assert.deepEqual(h.cached(), cached)
+  assert.equal((await h.get(true)).lyric, 'Just a plain line', 'explicit refresh still bypasses the cache')
 })
 
 test('a fresh web result can correct previously misdecoded plain text but not erase existing translations', async() => {

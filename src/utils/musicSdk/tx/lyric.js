@@ -10,8 +10,10 @@ import { formatLyricTime, lyricTimeExp, readLyricLine } from '@/utils/lyricTime'
 const decodeLyricText = async(raw, signal) => {
   throwIfAborted(signal)
   if (typeof raw != 'string') return ''
-  const { text, qrc } = readQQLyricPayload(raw.trim())
-  if (!qrc) return text
+  const trimmed = raw.trim()
+  const { text, qrc } = readQQLyricPayload(trimmed)
+  // 编码可以去掉外围空白，明文译文的首尾空行则可能是对齐占位。
+  if (!qrc) return text && text === trimmed ? raw : text
   const decoded = await decodeQrc(qrc, signal)
   throwIfAborted(signal)
   return decoded && isReadableLyric(decoded) ? decoded : ''
@@ -42,7 +44,7 @@ const parseTools = {
   parseLyric(lrc) {
     const lxlrcLines = []
     const lrcLines = []
-    for (let line of lrc.replace(/\r/g, '').split('\n')) {
+    for (let line of lrc.split(/\r\n|\r|\n/)) {
       line = line.trim()
       const result = this.rxps.lineTime.exec(line)
       if (!result) {
@@ -51,7 +53,7 @@ const parseTools = {
           lrcLines.push(line)
         }
         const parsed = readLyricLine(line)
-        if (parsed) for (const time of parsed.times) lrcLines.push(`${formatLyricTime(time)}${parsed.text}`)
+        if (parsed?.text) for (const time of parsed.times) lrcLines.push(`${formatLyricTime(time)}${parsed.text}`)
         continue
       }
 
@@ -59,7 +61,9 @@ const parseTools = {
       if (!Number.isFinite(startMsTime)) continue
       const startTimeStr = formatLyricTime(startMsTime)
       const words = line.replace(this.rxps.lineTime, '')
-      lrcLines.push(`${startTimeStr}${words.replace(this.rxps.wordTimeAll, '')}`)
+      const text = words.replace(this.rxps.wordTimeAll, '').trim()
+      if (!text) continue
+      lrcLines.push(`${startTimeStr}${text}`)
 
       let times = words.match(this.rxps.wordTimeAll)
       if (!times) continue
@@ -69,7 +73,8 @@ const parseTools = {
       })
       const wordArr = words.split(this.rxps.wordTime)
       const newWords = times.map((time, index) => `${time}${wordArr[index]}`).join('')
-      lxlrcLines.push(`${startTimeStr}${newWords}`)
+      // 最后一个标签后可能还有无单独时间的标点，不能丢掉它导致整句匹配失败。
+      lxlrcLines.push(`${startTimeStr}${newWords}${wordArr[times.length] ?? ''}`)
     }
     return {
       lyric: lrcLines.join('\n'),
@@ -85,6 +90,7 @@ const parseTools = {
     for (let line of raw.split(/\r\n|\r|\n/)) {
       line = line.trim()
       if (!keepEmpty && !line) continue
+      if (lyricTimeExp.test(line) || this.rxps.lineTime.test(line)) continue
       if (/^\[\s*(?:ti|ar|al|by|offset|kana|length|re|ve|au|#\w+)\s*:[^\]]*\]\s*$/i.test(line)) continue
       if (line.startsWith('{') || line.startsWith('<')) continue
       lines.push(line)
@@ -163,12 +169,18 @@ export default {
     const { lyric, tlyric, rlyric } = await decodeLyric(lrc, tlrc, rlrc, signal)
     throwIfAborted(signal)
     const info = parseTools.parse(lyric, tlyric, rlyric)
-    // 同一响应有时另带逐字正文。优先利用已有时间轴，不重取翻译或额外请求网页。
-    if (typeof alternate == 'string' && alternate !== lrc && !lyricTimeExp.test(info.lyric)) {
-      const other = await decodeLyricText(alternate, signal)
-      throwIfAborted(signal)
+    if (typeof alternate != 'string' || !alternate || alternate === lrc || lyricTimeExp.test(info.lxlyric)) return info
+    const other = await decodeLyricText(alternate, signal)
+    throwIfAborted(signal)
+    if (!other) return info
+    if (!lyricTimeExp.test(info.lyric)) {
       const timed = parseTools.parse(other, tlyric, rlyric)
       if (lyricTimeExp.test(timed.lyric)) return timed
+    } else {
+      // 同一响应可能同时含 LRC 和 QRC。只补充时间和正文都匹配的逐字行，保留原偏移及译文。
+      const { lxlyric } = parseTools.parseLyric(parseTools.removeTag(other))
+      const lines = new Set(info.lyric.split('\n'))
+      info.lxlyric = lxlyric.split('\n').filter(line => lyricTimeExp.test(line) && lines.has(line.replace(/<\d+,\d+>/g, ''))).join('\n')
     }
     return info
   },

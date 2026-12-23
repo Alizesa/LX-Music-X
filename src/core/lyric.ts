@@ -58,7 +58,10 @@ export const handlePlay = (time: number) => {
 /** 拖动不一定改变播放器状态，不能依赖后续 play 事件。暂停时只定位页面，不启动桌面歌词。 */
 export const seek = (seconds: number) => {
   if (!playerState.musicInfo.id || !Number.isFinite(seconds) || seconds < 0) return
-  if (playerState.isPlay) return handlePlay(seconds * 1000)
+  if (playerState.isPlay) {
+    handlePlay(seconds * 1000)
+    return
+  }
   playbackRevision++
   lrcSeek(seconds * 1000)
 }
