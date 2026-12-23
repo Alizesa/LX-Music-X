@@ -119,6 +119,8 @@ const screenHarness = () => {
     cancelAnimationFrame: id => tasks.delete(id),
   }
   const native = {
+    Platform: { OS: 'android' },
+    UIManager: { getViewManagerConfig: () => null },
     FlatList: 'FlatList',
     View: 'View',
     TouchableOpacity: 'Press',

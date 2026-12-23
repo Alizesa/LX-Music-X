@@ -1,96 +1,129 @@
 const assert = require('node:assert/strict')
 const { test } = require('node:test')
-const { load } = require('./helpers/load.cjs')
-const { hookHost } = require('./helpers/react.cjs')
+const { harness, flush, load } = require('./helpers/lyric-runtime.cjs')
+const { jsx, elements } = require('./helpers/react.cjs')
 
-const jsx = (type, props, key) => ({ type, props, key })
-const find = (tree, type) => {
-  if (!tree || typeof tree !== 'object') return []
-  if (Array.isArray(tree)) return tree.flatMap(child => find(child, type))
-  return [...(tree.type === type ? [tree] : []), ...find(tree.props?.children, type)]
-}
-
-const renderWordLine = ({ inactiveColor, activeColor, opacity = 60, time = 1250 }) => {
-  const host = hookHost(); host.react.useLayoutEffect = host.react.useEffect
-  const frame = host.frame()
-  let cells
-  const lines = [{
-    time: 1000,
-    text: 'hello world',
-    extendedLyrics: [],
-    words: [
-      { text: 'hello', start: 1000, end: 1500 },
-      { text: ' world', start: 1500, end: 2000 },
-    ],
-  }]
+const renderWordLine = async(t, {
+  inactiveColor = '#444', activeColor = '#fff', opacity = 60, align = 'left', installed = true, wordMode = true,
+  text = 'hello world', timed = '<0,500>hello<500,500> world',
+} = {}) => {
+  const h = await harness()
+  const { host } = h
+  const screen = host.frame(); const row = host.frame(); const word = host.frame()
+  t.after(() => { host.unmount(word); host.unmount(row); host.unmount(screen) })
+  const settings = {
+    'playDetail.isWordByWordLyric': wordMode,
+    'playDetail.style.align': align,
+    'playDetail.style.lyricColor': inactiveColor,
+    'playDetail.style.lyricActiveColor': activeColor,
+    'playDetail.style.lyricOpacity': opacity,
+    'playDetail.vertical.style.lrcFontSize': 220,
+  }
   const Lyric = load('src/screens/PlayDetail/components/Lyric.tsx', {
     react: host.react,
     'react/jsx-runtime': { jsx, jsxs: jsx, Fragment: 'Fragment' },
-    'react-native': { View: 'View', FlatList: 'FlatList', Text: 'RNText' },
-    '@/plugins/lyric': {
-      useLrcSet: () => lines,
-      useLrcPlay: () => ({ line: 0 }),
-      useLrcWordClock: changes => { cells = changes; return time },
+    'react-native': {
+      View: 'View',
+      FlatList: 'FlatList',
+      Platform: { OS: 'android' },
+      UIManager: { getViewManagerConfig: name => installed && name === 'LXWordLyricSweep' ? {} : null },
+      requireNativeComponent: name => { assert.ok(installed); return name },
     },
-    '@/store/theme/hook': { useTheme: () => ({ 'c-primary': activeColor, 'c-350': inactiveColor, 'c-300': inactiveColor }) },
-    '@/store/setting/hook': {
-      useSettingValue: key => ({
-        'playDetail.isWordByWordLyric': true,
-        'playDetail.style.align': 'left',
-        'playDetail.style.lyricColor': inactiveColor,
-        'playDetail.style.lyricActiveColor': activeColor,
-        'playDetail.style.lyricOpacity': opacity,
-        'playDetail.vertical.style.lrcFontSize': 220,
-      })[key],
-    },
+    '@/plugins/lyric': h.api,
+    '@/store/theme/hook': { useTheme: () => ({}) },
+    '@/store/setting/hook': { useSettingValue: key => settings[key] },
     '@/components/common/Text': { default: 'Text', AnimatedColorText: 'AnimatedText' },
     '@/utils/tools': { createStyle: value => value },
     '@/utils/pixelRatio': { setSpText: value => value },
     './PlayLine': { default: 'PlayLine' },
-    './useLyricScroll': { useLyricScroll: () => ({ flatListRef: { current: null }, playLineRef: { current: null }, ready: true }) },
+    './useLyricScroll': { useLyricScroll: () => ({ ready: true }) },
     './lrcColors': load('src/screens/PlayDetail/components/lrcColors.ts'),
-  }, {}).default
-  const tree = host.render(frame, () => Lyric({ fontSizeSetting: 'playDetail.vertical.style.lrcFontSize' }))
-  const flat = find(tree, 'FlatList')[0]
-  const item = flat.props.renderItem({ item: lines[0], index: 0 })
-  const cell = host.render(host.frame(), () => item.type(item.props))
-  const line = find(cell, 'View')[0]
-  const wordElement = (Array.isArray(line.props.children) ? line.props.children : [line.props.children])
-    .find(child => typeof child?.type === 'function')
-  const wordFrame = host.frame()
-  const wordTree = host.render(wordFrame, () => wordElement.type(wordElement.props))
-  const spans = find(wordTree, 'RNText')
-  return {
-    host,
-    frame,
-    spans,
-    cells,
-    close: () => { host.unmount(wordFrame); host.unmount(frame) },
+  }).default
+  const page = () => host.render(screen, () => Lyric({ fontSizeSetting: 'playDetail.vertical.style.lrcFontSize' }))
+  const render = () => {
+    const flat = elements(page(), 'FlatList')[0].props
+    const item = flat.renderItem({ item: flat.data[0], index: 0 })
+    const line = host.render(row, () => item.type(item.props))
+    const child = elements(line, 'View')[0].props.children[0]
+    return typeof child.type === 'function' ? host.render(word, () => child.type(child.props)) : child
   }
+  h.api.setLyric(`[00:01.000]${text}`, '', '', `[00:01.000]${timed}`)
+  h.setPosition(1150); h.api.play(1150)
+  page(); await flush()
+  return { h, word, render }
 }
 
-test('sung characters use the active style while the rest keep the unplayed color and opacity', () => {
-  const h = renderWordLine({ inactiveColor: 'rgba(0, 0, 0, 1)', activeColor: 'rgba(0, 0, 0, 1)' })
-  assert.equal(h.spans.length, 11)
-  assert.deepEqual(Array.from(h.cells.slice(0, 5), cell => cell.at), [1050, 1150, 1250, 1350, 1450])
-  assert.equal(h.spans[2].props.style.color, 'rgba(0, 0, 0, 1.000)')
-  assert.equal(h.spans[3].props.style.color, 'rgba(0, 0, 0, 0.600)')
-  h.close()
+test('a single held character has a continuous range and no per-frame React updates', async t => {
+  const { h, word, render } = await renderWordLine(t, { text: '唱', timed: '<0,1000>唱' })
+  const sweep = render()
+  assert.equal(sweep.type, 'LXWordLyricSweep')
+  assert.deepEqual(Array.from(sweep.props.timings), [1, 1000, 2000])
+  assert.deepEqual({ ...sweep.props.clock }, { at: 0, time: 1250, rate: 1 })
+  h.advance(250)
+  assert.equal(word.dirty, false)
+  assert.equal(h.tasks.size, 0)
+  h.api.pause()
+  assert.deepEqual({ ...render().props.clock }, { at: 250, time: 1500, rate: 0 })
+  h.api.seek(1000)
+  assert.deepEqual({ ...render().props.clock }, { at: 250, time: 1100, rate: 0 })
+  h.api.setPlaybackRate(2); h.api.play(1000)
+  assert.deepEqual({ ...render().props.clock }, { at: 250, time: 1200, rate: 2 })
+  assert.equal(render().props.timings, sweep.props.timings)
 })
 
-test('word progress switches between both configured colors and their opacity', () => {
-  const h = renderWordLine({ inactiveColor: 'rgb(100,100,100)', activeColor: 'rgb(1,2,3)' })
-  assert.equal(h.spans.length, 11)
-  assert.equal(h.spans[2].props.style.color, 'rgba(1, 2, 3, 1.000)')
-  assert.equal(h.spans[3].props.style.color, 'rgba(100, 100, 100, 0.600)')
-  h.close()
-})
-
-test('identical colors at full user opacity stay identical without adding a decoration', () => {
-  const h = renderWordLine({ inactiveColor: '#fff', activeColor: '#fff', opacity: 100 })
-  for (const span of h.spans) {
-    assert.equal(span.props.style.color, 'rgba(255, 255, 255, 1.000)')
-    assert.equal(span.props.style.textDecorationLine, undefined)
+test('both text layers share one layout and keep the user colors, opacity and alignment', async t => {
+  for (const align of ['left', 'center', 'right']) {
+    const { render } = await renderWordLine(t, { inactiveColor: 'rgba(0, 0, 0, 0.8)', activeColor: 'rgb(1,2,3)', align })
+    const sweep = render()
+    assert.deepEqual(Array.from(sweep.props.timings), [5, 1000, 1500, 11, 1500, 2000])
+    const layers = elements(sweep, 'Text')
+    assert.equal(layers.length, 2)
+    const [base, active] = layers.map(layer => layer.props)
+    assert.equal(base.color, 'rgba(0, 0, 0, 0.8)')
+    assert.equal(base.style.opacity, 0.6)
+    assert.equal(active.color, 'rgb(1,2,3)')
+    assert.equal(active.style.opacity, 1)
+    assert.equal(active.style.position, 'absolute')
+    assert.equal(active.accessible, false)
+    assert.equal(active.importantForAccessibility, 'no-hide-descendants')
+    for (const layer of [base, active]) {
+      assert.equal(layer.children, 'hello world')
+      assert.equal(layer.style.textAlign, align)
+      assert.equal(layer.style.lineHeight, base.style.lineHeight)
+      assert.equal(layer.size, 22)
+      assert.equal(layer.textBreakStrategy, 'simple')
+    }
   }
-  h.close()
+})
+
+test('UTF-16 offsets span whole runs, keeping spaces, combining marks and emoji intact', async t => {
+  const text = '你🙂 e\u0301 好'
+  const { render } = await renderWordLine(t, { text, timed: '<0,500>  你🙂 <800,1000>e\u0301 好 ' })
+  const sweep = render()
+  assert.deepEqual(Array.from(sweep.props.timings), [4, 1000, 1500, 8, 1800, 2800])
+  assert.deepEqual(elements(sweep, 'Text').map(layer => layer.props.children), [text, text])
+})
+
+test('matching colors still use opacity, with no forced decoration at full opacity', async t => {
+  const colors = { inactiveColor: '#fff', activeColor: '#fff' }
+  const { render } = await renderWordLine(t, colors)
+  assert.deepEqual(elements(render(), 'Text').map(layer => layer.props.style.opacity), [0.6, 1])
+  const full = await renderWordLine(t, { ...colors, opacity: 100 })
+  const line = full.render()
+  assert.equal(line.type, 'AnimatedText')
+  assert.equal(line.props.color, '#fff')
+  assert.equal(line.props.opacity, 1)
+  assert.equal(line.props.style.textDecorationLine, undefined)
+})
+
+test('old APKs, disabled word mode and mismatched text fall back to a regular active line', async t => {
+  for (const options of [{ installed: false }, { wordMode: false }, { timed: '<0,1000>different' }]) {
+    const { h, render } = await renderWordLine(t, options)
+    const line = render()
+    assert.equal(line.type, 'AnimatedText')
+    assert.equal(line.props.children, 'hello world')
+    assert.equal(line.props.color, '#fff')
+    if (!options.timed) assert.equal(h.wordLineReads(), 0)
+    assert.equal(h.tasks.size, 0)
+  }
 })

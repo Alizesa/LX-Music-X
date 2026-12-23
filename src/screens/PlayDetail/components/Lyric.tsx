@@ -1,5 +1,5 @@
 import { memo, useEffect, useMemo, type ComponentProps } from 'react'
-import { View, FlatList, Text as RNText, type FlatListProps } from 'react-native'
+import { View, FlatList, Platform, UIManager, requireNativeComponent, type ViewProps, type FlatListProps } from 'react-native'
 import { type Line, type LyricWord, useLrcPlay, useLrcSet, useLrcWordClock } from '@/plugins/lyric'
 import { createStyle } from '@/utils/tools'
 import { useTheme } from '@/store/theme/hook'
@@ -16,53 +16,33 @@ type CellProps = ComponentProps<NonNullable<FlatListType['CellRendererComponent'
 
 type FontSizeSetting = 'playDetail.horizontal.style.lrcFontSize' | 'playDetail.vertical.style.lrcFontSize'
 
-const parseColor = (color: string): [number, number, number, number] | null => {
-  const value = color.trim()
-  let match = /^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)(?:\s*,\s*([\d.]+))?\s*\)$/i.exec(value)
-  if (match) return [Number(match[1]), Number(match[2]), Number(match[3]), match[4] == null ? 1 : Number(match[4])]
-  match = /^#([\da-f]{3,8})$/i.exec(value)
-  if (!match) return null
-  const hex = match[1]
-  if (hex.length === 3 || hex.length === 4) {
-    return [
-      parseInt(hex[0] + hex[0], 16),
-      parseInt(hex[1] + hex[1], 16),
-      parseInt(hex[2] + hex[2], 16),
-      hex.length === 4 ? parseInt(hex[3] + hex[3], 16) / 255 : 1,
-    ]
-  }
-  if (hex.length === 6 || hex.length === 8) {
-    return [
-      parseInt(hex.slice(0, 2), 16),
-      parseInt(hex.slice(2, 4), 16),
-      parseInt(hex.slice(4, 6), 16),
-      hex.length === 8 ? parseInt(hex.slice(6, 8), 16) / 255 : 1,
-    ]
-  }
-  return null
+interface SweepProps extends ViewProps {
+  clock: ReturnType<typeof useLrcWordClock>
+  timings: number[]
 }
 
-const rgbaColor = (color: [number, number, number, number], opacity: number) =>
-  `rgba(${color[0]}, ${color[1]}, ${color[2]}, ${(color[3] * opacity).toFixed(3)})`
+const SWEEP_NAME = 'LXWordLyricSweep'
+// 旧版 APK 加载开发 JS 时仍能使用逐行显示。
+const NativeSweep = Platform.OS === 'android' && UIManager.getViewManagerConfig(SWEEP_NAME) != null
+  ? requireNativeComponent<SweepProps>(SWEEP_NAME)
+  : null
 
-const buildWordCells = (words: LyricWord[]) => {
-  const cells: Array<{ text: string, at: number }> = []
+const buildSweep = (words: LyricWord[]) => {
+  const raw = words.map(word => word.text).join('')
+  const text = raw.trim()
+  const timings: number[] = []
+  // JS 字符串和 Android Layout 都使用 UTF-16 偏移。保留完整字形、空格和连字，不再拆字。
+  let offset = raw.trimStart().length - raw.length
+  let previous = 0
   for (const word of words) {
-    const chars = Array.from(word.text)
-    if (!chars.length) continue
-    const duration = Math.max(0, word.end - word.start)
-    if (chars.length === 1 || duration === 0) {
-      cells.push({ text: word.text, at: (word.start + word.end) / 2 })
-      continue
-    }
-    for (let index = 0; index < chars.length; index++) {
-      cells.push({
-        text: chars[index],
-        at: word.start + duration * (index + 0.5) / chars.length,
-      })
-    }
+    offset += word.text.length
+    const end = Math.min(offset, text.length)
+    if (end <= previous) continue
+    if (!Number.isFinite(word.start) || !Number.isFinite(word.end)) return { text, timings: [] }
+    timings.push(end, word.start, word.end)
+    previous = end
   }
-  return cells
+  return { text, timings }
 }
 
 const WordLine = ({ words, activeColors, inactiveColors, size, textAlign, lineHeight }: {
@@ -73,29 +53,23 @@ const WordLine = ({ words, activeColors, inactiveColors, size, textAlign, lineHe
   textAlign: 'center' | 'left' | 'right'
   lineHeight: number
 }) => {
-  const cells = useMemo(() => buildWordCells(words), [words])
-  const time = useLrcWordClock(cells)
-  const fromColor = parseColor(inactiveColors.color)
-  const toColor = parseColor(activeColors.color)
-  const inactiveStyle = fromColor
-    ? { color: rgbaColor(fromColor, inactiveColors.opacity) }
-    : { color: inactiveColors.color, opacity: inactiveColors.opacity }
-  const activeStyle = toColor
-    ? { color: rgbaColor(toColor, activeColors.opacity) }
-    : { color: activeColors.color, opacity: activeColors.opacity }
+  const { text, timings } = useMemo(() => buildSweep(words), [words])
+  const clock = useLrcWordClock()
+  const style = { ...styles.lineText, textAlign, lineHeight }
+  if (!NativeSweep || !timings.length) {
+    return <Text style={style} color={activeColors.color} size={size} textBreakStrategy="simple">{text}</Text>
+  }
   return (
-    <Text style={{
-      ...styles.lineText,
-      textAlign,
-      lineHeight,
-    }} textBreakStrategy="simple" color={inactiveColors.color} size={size}>
-      {
-        cells.map((cell, index) => {
-          const sung = time >= cell.at
-          return <RNText key={index} style={sung ? activeStyle : inactiveStyle}>{cell.text}</RNText>
-        })
-      }
-    </Text>
+    <NativeSweep clock={clock} timings={timings}>
+      <Text
+        style={{ ...style, opacity: inactiveColors.opacity }} color={inactiveColors.color}
+        size={size} textBreakStrategy="simple"
+      >{text}</Text>
+      <Text
+        style={{ ...style, ...styles.sweepOverlay, opacity: activeColors.opacity }} color={activeColors.color}
+        size={size} textBreakStrategy="simple" accessible={false} importantForAccessibility="no-hide-descendants"
+      >{text}</Text>
+    </NativeSweep>
   )
 }
 
@@ -116,13 +90,6 @@ const LrcLine = memo(({ line, lineNum, activeLine, fontSizeSetting }: LineProps)
   const lineHeight = setSpText(size) * 1.3
   const isActive = activeLine == lineNum
 
-  const colors = useMemo(() => resolveLrcColors({
-    active: isActive,
-    theme,
-    lrcColor,
-    lrcActiveColor,
-    lrcOpacity,
-  }), [isActive, theme, lrcColor, lrcActiveColor, lrcOpacity])
   const activeColors = useMemo(() => resolveLrcColors({
     active: true,
     theme,
@@ -137,7 +104,9 @@ const LrcLine = memo(({ line, lineNum, activeLine, fontSizeSetting }: LineProps)
     lrcActiveColor,
     lrcOpacity,
   }), [theme, lrcColor, lrcActiveColor, lrcOpacity])
-  const showWords = isActive && !!line.words?.length
+  const colors = isActive ? activeColors : inactiveColors
+  const showWords = isActive && !!line.words?.length &&
+    (activeColors.color !== inactiveColors.color || activeColors.opacity !== inactiveColors.opacity)
 
   // textBreakStrategy="simple" 用于解决某些设备上字体被截断的问题
   // https://stackoverflow.com/a/72822360
@@ -195,7 +164,7 @@ const lineKey: FlatListType['keyExtractor'] = (_item, index) => String(index)
 
 export default ({ fontSizeSetting }: { fontSizeSetting: FontSizeSetting }) => {
   const wordMode = useSettingValue('playDetail.isWordByWordLyric')
-  const lyricLines = useLrcSet(wordMode)
+  const lyricLines = useLrcSet(wordMode && NativeSweep != null)
   const { line } = useLrcPlay()
   const unsynced = lyricLines.length > 0 && lyricLines[0].time < 0
   const activeLine = unsynced ? -1 : line
@@ -273,8 +242,13 @@ const styles = createStyle({
   },
   lineText: {
     textAlign: 'center',
-
-
+  },
+  sweepOverlay: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    top: 0,
+    bottom: 0,
   },
   lineTranslationText: {
     textAlign: 'center',

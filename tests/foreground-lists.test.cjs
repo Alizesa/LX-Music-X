@@ -66,7 +66,7 @@ test('the lyric FlatList starts a fresh measurement table only on dataset change
   const Lyric = load('src/screens/PlayDetail/components/Lyric.tsx', {
     react: h.react,
     'react/jsx-runtime': jsxRuntime,
-    'react-native': { FlatList: 'FlatList', View: 'View' },
+    'react-native': { FlatList: 'FlatList', View: 'View', Platform: { OS: 'android' }, UIManager: { getViewManagerConfig: () => null } },
     '@/plugins/lyric': { useLrcSet: () => lines, useLrcPlay: () => ({ line }) },
     '@/store/setting/hook': { useSettingValue: () => false },
     '@/store/theme/hook': {},

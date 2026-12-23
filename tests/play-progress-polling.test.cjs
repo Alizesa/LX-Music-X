@@ -121,10 +121,9 @@ const pausedLyricHarness = async(initialPosition = 3.5) => {
   const init = load('src/core/init/player/lyric.ts', { ...deps, '@/core/lyric': core }, { global: { app_event: progress.events } })
   await init.default(setting)
   await core.setLyric()
-  const cells = [{ at: 13500 }]
   const view = () => ({
     line: h.render(page).current.line,
-    time: h.host.render(word, () => ({ ms: h.api.useLrcWordClock(cells) })).ms,
+    time: h.host.render(word, () => h.api.useLrcWordClock()).time,
   })
   view(); await flush()
   return { progress, h, page, desktopPlays, reads: () => reads, view, close() { h.host.unmount(word); h.host.unmount(page) } }

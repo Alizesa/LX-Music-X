@@ -110,13 +110,17 @@ const buildStaticLines = (): Line[] | null => {
   }))
 }
 
-const currentPosition = () => position + (playing ? Math.max(0, clockNow() - positionAt) * rate : 0)
+const currentPosition = (now = clockNow()) => position + (playing ? Math.max(0, now - positionAt) * rate : 0)
 const setPosition = (time: number) => {
   position = Math.max(0, time)
   positionAt = clockNow()
 }
 // lrc-file-parser 在乘倍速前给计时起点加偏移；只复用其解析出的 offset，不重复解析标签。
-const getLrcPlaybackTime = () => currentPosition() + Math.trunc(LYRIC_OFFSET + (parser?.tags.offset ?? 0)) * rate
+const getLrcPlaybackTime = (now = clockNow()) => currentPosition(now) + Math.trunc(LYRIC_OFFSET + (parser?.tags.offset ?? 0)) * rate
+const sampleWordClock = () => {
+  const at = clockNow()
+  return { at, time: getLrcPlaybackTime(at), rate: observing && playing && !staticMode ? rate : 0 }
+}
 const notifyClock = () => {
   for (const hook of clockHooks) hook()
 }
@@ -306,41 +310,18 @@ export const useLrcPlay = (autoUpdate = true) => {
   return info
 }
 
-/** 字色只在每个字的中点切换。间奏只等下一个切换点，唱完后等换行或重新定位。 */
-export const useLrcWordClock = (cells: ReadonlyArray<{ at: number }>) => {
+/** 只在播放状态、倍速或位置改变时校准。两次校准之间由原生绘制，不在 JS 逐帧更新。 */
+export const useLrcWordClock = () => {
   const visible = useScreenVisible()
-  const [time, setTime] = useState(getLrcPlaybackTime)
+  const [clock, setClock] = useState(sampleWordClock)
   useEffect(() => {
     if (!visible) return
-    let alive = true
-    let timer: ReturnType<typeof setTimeout> | undefined
-    const update = () => {
-      if (!alive) return
-      if (timer != null) clearTimeout(timer)
-      timer = undefined
-      const now = getLrcPlaybackTime()
-      setTime(now)
-      if (!playing || !observing || staticMode) return
-
-      // 时间标签可能重叠或逆序；不能假设第一个未唱字就是下一个变化点。
-      let next = Infinity
-      for (const cell of cells) {
-        if (cell.at > now && cell.at < next) next = cell.at
-      }
-      if (Number.isFinite(next)) {
-        const delay = Math.min(2_147_483_647, Math.ceil((next - now) / rate))
-        timer = setTimeout(update, delay)
-      }
-    }
+    const update = () => { setClock(sampleWordClock()) }
     clockHooks.add(update)
     update()
-    return () => {
-      alive = false
-      clockHooks.delete(update)
-      if (timer != null) clearTimeout(timer)
-    }
-  }, [visible, cells])
-  return time
+    return () => { clockHooks.delete(update) }
+  }, [visible])
+  return visible ? clock : { ...clock, rate: 0 }
 }
 
 export const useLrcSet = (wordMode = true) => {
