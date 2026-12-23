@@ -15,6 +15,7 @@ type SetLyricHook = (lines: Line[]) => void
 const EMPTY_LINES: Line[] = []
 const EMPTY_LINE = { line: -1, text: '' }
 const LYRIC_OFFSET = 100
+const clockNow = typeof performance === 'object' && typeof performance.now === 'function' ? performance.now.bind(performance) : Date.now
 const playHooks = new Set<PlayHook>()
 const setLyricHooks = new Set<SetLyricHook>()
 const clockHooks = new Set<() => void>()
@@ -26,7 +27,6 @@ let translationText = ''
 let romaText = ''
 let wordLyricText = ''
 let parsedWordMap: Map<number, LyricWord[]> | null = null
-let lyricOffset = 0
 let showTranslation = false
 let showRoma = false
 let playing = false
@@ -111,8 +111,13 @@ const buildStaticLines = (): Line[] | null => {
   }))
 }
 
-const currentPosition = () => position + (playing ? Math.max(0, Date.now() - positionAt) * rate : 0)
-const getLrcPlaybackTime = () => Math.max(0, currentPosition() + LYRIC_OFFSET + lyricOffset)
+const currentPosition = () => position + (playing ? Math.max(0, clockNow() - positionAt) * rate : 0)
+const setPosition = (time: number) => {
+  position = Math.max(0, time)
+  positionAt = clockNow()
+}
+// lrc-file-parser 在乘倍速前给计时起点加偏移；只复用其解析出的 offset，不重复解析标签。
+const getLrcPlaybackTime = () => currentPosition() + Math.trunc(LYRIC_OFFSET + (parser?.tags.offset ?? 0)) * rate
 const notifyClock = () => {
   for (const hook of clockHooks) hook()
 }
@@ -167,13 +172,14 @@ const clearParsed = () => {
   currentLine = EMPTY_LINE
 }
 const applyPosition = (time: number) => {
-  position = Math.max(0, time)
-  positionAt = Date.now()
-  ensureParsed()
+  if (observing) ensureParsed()
+  setPosition(time)
+  if (!observing) return
+  if (!staticMode) {
+    getParser().play(position)
+    if (!playing) getParser().pause()
+  }
   notifyClock()
-  if (staticMode) return
-  getParser().play(position)
-  if (!playing) getParser().pause()
 }
 const syncPosition = async() => {
   if (!observing) return
@@ -213,15 +219,12 @@ export const init = async(readCurrentPosition?: () => Promise<number>) => {
 export const setLyric = (lyric: string, translation = '', romalrc = '', wordLyric = '') => {
   revision++
   playing = false
-  position = 0
-  positionAt = Date.now()
+  setPosition(0)
   lyricText = lyric
   translationText = translation
   romaText = romalrc
   wordLyricText = wordLyric
   parsedWordMap = null
-  const offsetMatch = /\[offset:\s*([+-]?\d+)\s*\]/i.exec(lyric)
-  lyricOffset = offsetMatch ? Number(offsetMatch[1]) : 0
   parsed = false
   if (observing) {
     ensureParsed()
@@ -230,13 +233,18 @@ export const setLyric = (lyric: string, translation = '', romalrc = '', wordLyri
   } else clearParsed()
 }
 export const setPlaybackRate = (playbackRate: number) => {
-  position = currentPosition()
-  positionAt = Date.now()
+  if (!Number.isFinite(playbackRate) || playbackRate <= 0 || playbackRate === rate) return
+  const time = currentPosition()
   revision++
+  // 先冻结旧速率的音频位置，避免解析器把已播时间再按新倍速计算一次。
+  const lrc = getParser()
+  lrc.pause()
   rate = playbackRate
-  getParser().setPlaybackRate(playbackRate)
-  notifyClock()
-  if (observing && currentLine.line < 0) void syncPosition()
+  lrc.setPlaybackRate(rate)
+  if (observing && !staticMode && currentLine.line < 0) {
+    setPosition(time)
+    void syncPosition()
+  } else applyPosition(time)
 }
 export const toggleTranslation = (show: boolean) => {
   if (showTranslation === show) return
@@ -250,14 +258,11 @@ export const toggleRoma = (show: boolean) => {
 }
 export const play = (time: number) => {
   revision++
-  position = time
-  positionAt = Date.now()
   playing = true
-  if (observing) applyPosition(time)
+  applyPosition(time)
 }
 export const pause = () => {
-  position = currentPosition()
-  positionAt = Date.now()
+  setPosition(currentPosition())
   revision++
   playing = false
   parser?.pause()
@@ -302,7 +307,7 @@ export const useLrcWordClock = (enabled = true) => {
     const loop = () => {
       frame = null
       if (!alive) return
-      const now = Date.now()
+      const now = clockNow()
       if (now - lastSample >= 16) {
         lastSample = now
         update()
@@ -314,6 +319,10 @@ export const useLrcWordClock = (enabled = true) => {
       frame = requestAnimationFrame(loop)
     }
     const onClock = () => {
+      if (!playing && frame != null) {
+        cancelAnimationFrame(frame)
+        frame = null
+      }
       update()
       schedule()
     }

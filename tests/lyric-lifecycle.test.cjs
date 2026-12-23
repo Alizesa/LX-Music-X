@@ -299,6 +299,39 @@ test('word clock advances with playback, pauses, and resumes from a seek', async
   assert.equal(h.tasks.size, 0)
 })
 
+test('word and line clocks apply the same offset at slow and fast playback rates', async() => {
+  for (const [rate, offset, expected] of [[2, 500, 4200], [2, 0, 3200], [0.6, -500, 2760]]) {
+    const h = await harness(); const frame = h.frame()
+    h.api.setPlaybackRate(rate)
+    h.api.setLyric(`[offset:${offset}]\n${lyrics(12)}`, '', '', '[00:04.000]<0,500>Line 4')
+    h.setPosition(3000); h.api.play(3000)
+    const render = () => h.host.render(frame, () => ({ time: h.api.useLrcWordClock(), current: h.api.useLrcPlay() }))
+    render(); await flush()
+    const view = render()
+    assert.equal(view.time, expected)
+    assert.equal(view.time, h.parser()._currentTime())
+    assert.equal(view.current.line, Math.floor(expected / 1000))
+    h.host.unmount(frame)
+  }
+})
+
+test('changing rate rebases elapsed audio once, including while paused and without a native read', async() => {
+  const h = await harness(); const frame = h.frame()
+  h.api.setLyric(lyrics(30)); h.api.play(0)
+  const render = () => h.host.render(frame, () => ({ time: h.api.useLrcWordClock(), current: h.api.useLrcPlay() }))
+  render(); await flush(); h.advance(3850)
+  h.api.setPlaybackRate(2)
+  assert.equal(render().current.line, 4)
+  assert.equal(render().time, 4050)
+  assert.equal(h.parser()._currentTime(), 4050)
+  h.advance(500); h.api.pause(); h.api.setPlaybackRate(0.6)
+  assert.equal(render().time, 4910)
+  assert.equal(render().current.line, 4)
+  assert.equal(h.tasks.size, 0)
+  assert.equal(h.reads(), 1)
+  h.host.unmount(frame)
+})
+
 test('hidden word-timed lyrics release parsed word ranges', () => {
   const result = spawnSync(process.execPath, ['--expose-gc', '-e', `
     const assert = require('node:assert/strict')
