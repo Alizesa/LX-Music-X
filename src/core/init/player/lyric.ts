@@ -1,4 +1,4 @@
-import { init as initLyricPlayer, toggleTranslation, toggleRoma, play, pause, stop, setLyric, setPlaybackRate } from '@/core/lyric'
+import { init as initLyricPlayer, toggleTranslation, toggleRoma, play, pause, stop, seekWhilePaused, setLyric, setPlaybackRate } from '@/core/lyric'
 import { updateSetting } from '@/core/common'
 import {
   onDesktopLyricPositionChange,
@@ -75,6 +75,7 @@ export default async(setting: LX.AppSetting) => {
 
   global.app_event.on('play', play)
   global.app_event.on('pause', pause)
+  global.app_event.on('setProgress', seekWhilePaused)
   global.app_event.on('stop', stop)
   global.app_event.on('error', pause)
   global.app_event.on('musicToggled', stop)

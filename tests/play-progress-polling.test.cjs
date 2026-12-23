@@ -87,6 +87,85 @@ test('polling discards pre-seek and previous playback results even when the song
   assert.deepEqual(h.updates, [42])
 })
 
+const pausedLyricHarness = async(initialPosition = 3.5) => {
+  const progress = harness('active'); const desktopPlays = []; let reads = 0
+  const { harness: createLyrics, lyrics } = require('./helpers/lyric-runtime.cjs')
+  const h = await createLyrics(); const page = h.frame(); const word = h.frame()
+  const lrc = lyrics(30)
+  progress.state.isPlay = false
+  Object.assign(progress.state.musicInfo, { lrc, lxlrc: lrc.replace(/]/g, ']<0,1000>') })
+  const setting = { 'player.playbackRate': 1, 'player.isShowLyricTranslation': false, 'player.isShowLyricRoma': false }
+  const desktop = {
+    setDesktopLyric: async() => {},
+    playDesktopLyric: async time => desktopPlays.push(time),
+    pauseDesktopLyric: async() => {},
+    toggleDesktopLyricTranslation: async() => {},
+    toggleDesktopLyricRoma: async() => {},
+    setDesktopLyricPlaybackRate: async() => {},
+    onDesktopLyricPositionChange() {},
+    onDesktopLyricLongPress() {},
+    onLyricLinePlay() {},
+  }
+  const deps = {
+    '@/plugins/lyric': h.api,
+    '@/plugins/player': { getPosition: async() => { reads++; return progress.seeks.at(-1) ?? initialPosition } },
+    '@/store/player/state': { default: progress.state },
+    '@/store/setting/state': { default: { setting } },
+    '@/plugins/player/utils': {},
+    '@/core/desktopLyric': desktop,
+    '@/core/common': {},
+    '@/utils/tools': {},
+    '@/core/player/playInfo': {},
+  }
+  const core = load('src/core/lyric.ts', deps)
+  const init = load('src/core/init/player/lyric.ts', { ...deps, '@/core/lyric': core }, { global: { app_event: progress.events } })
+  await init.default(setting)
+  await core.setLyric()
+  const cells = [{ at: 13500 }]
+  const view = () => ({
+    line: h.render(page).current.line,
+    time: h.host.render(word, () => ({ ms: h.api.useLrcWordClock(cells) })).ms,
+  })
+  view(); await flush()
+  return { progress, h, page, desktopPlays, reads: () => reads, view, close() { h.host.unmount(word); h.host.unmount(page) } }
+}
+
+test('paused setProgress realigns both lyric clocks without resuming playback, even within a line', async() => {
+  const t = await pausedLyricHarness(); const { progress, h } = t
+  assert.deepEqual(t.view(), { line: 3, time: 3600 })
+  for (const seconds of [13.5, 13.1, 13.9, 0]) {
+    progress.events.emit('setProgress', seconds)
+    progress.events.emit('pause')
+    h.advance(1000)
+    const time = seconds * 1000 + 100
+    assert.deepEqual(t.view(), { line: Math.floor(time / 1000), time })
+    assert.equal(h.parser().isPlay, false)
+    assert.equal(h.tasks.size, 0)
+  }
+  assert.equal(t.reads(), 1)
+  assert.deepEqual(progress.seeks, [13.5, 13.1, 13.9, 0])
+  assert.deepEqual(t.desktopPlays, [])
+  progress.state.isPlay = true; progress.events.emit('play'); await flush()
+  assert.deepEqual(t.desktopPlays, [0])
+  h.advance(1100)
+  assert.equal(t.view().line, 1)
+  t.close()
+})
+
+test('a paused seek supersedes a late position read and does not parse a hidden page', async() => {
+  const gate = deferred(); const t = await pausedLyricHarness(gate.promise)
+  t.progress.events.emit('setProgress', 13.5)
+  gate.resolve(3.5); await flush()
+  assert.deepEqual(t.view(), { line: 13, time: 13600 })
+  t.page.visible = false; t.view()
+  t.progress.events.emit('setProgress', 20)
+  assert.equal(t.h.parser().lines.length, 0)
+  assert.equal(t.h.tasks.size, 0)
+  t.page.visible = true; t.view(); await flush()
+  assert.deepEqual(t.view(), { line: 20, time: 20100 })
+  t.close()
+})
+
 test('a native read failure releases the single-flight slot for the next tick', async() => {
   const h = harness()
   h.events.emit('play')

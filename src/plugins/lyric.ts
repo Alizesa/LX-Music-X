@@ -120,14 +120,27 @@ const getLrcPlaybackTime = () => currentPosition() + Math.trunc(LYRIC_OFFSET + (
 const notifyClock = () => {
   for (const hook of clockHooks) hook()
 }
+const displayLine: PlayHook = (line, text) => {
+  if (staticMode || (currentLine.line === line && currentLine.text === text)) return
+  currentLine = { line, text }
+  for (const hook of playHooks) hook(line, text)
+}
+const alignPausedLine = () => {
+  if (staticMode || !currentLines.length) return
+  // 暂停时直接定位到不晚于当前时间的最后一行。先 play 再 pause 会在恰好换行时退回上一行。
+  const time = getLrcPlaybackTime()
+  let left = 0; let right = currentLines.length - 1
+  while (left < right) {
+    const middle = Math.ceil((left + right) / 2)
+    if (currentLines[middle].time <= time) left = middle
+    else right = middle - 1
+  }
+  displayLine(left, currentLines[left].text)
+}
 const getParser = () => {
   parser ??= new Lyric({
     offset: LYRIC_OFFSET,
-    onPlay(line, text) {
-      if (staticMode) return
-      currentLine = { line, text }
-      for (const hook of playHooks) hook(line, text)
-    },
+    onPlay: displayLine,
     onSetLyric(lines) {
       if (staticMode) return
       currentLines = lines.length ? lines : EMPTY_LINES
@@ -171,8 +184,8 @@ const applyPosition = (time: number) => {
   setPosition(time)
   if (!observing) return
   if (!staticMode) {
-    getParser().play(position)
-    if (!playing) getParser().pause()
+    if (playing) getParser().play(position)
+    else alignPausedLine()
   }
   notifyClock()
 }
@@ -252,10 +265,13 @@ export const toggleRoma = (show: boolean) => {
   showRoma = show
   rebuild()
 }
-export const play = (time: number) => {
+export const seek = (time: number) => {
   revision++
-  playing = true
   applyPosition(time)
+}
+export const play = (time: number) => {
+  playing = true
+  seek(time)
 }
 export const pause = () => {
   setPosition(currentPosition())
@@ -263,7 +279,10 @@ export const pause = () => {
   playing = false
   parser?.pause()
   notifyClock()
-  if (observing && currentLine.line < 0) void syncPosition()
+  if (observing && !staticMode && currentLines.length) {
+    if (currentLine.line < 0) void syncPosition()
+    else alignPausedLine()
+  }
 }
 
 export const useLrcPlay = (autoUpdate = true) => {

@@ -1,5 +1,6 @@
 import {
   play as lrcPlay,
+  seek as lrcSeek,
   setLyric as lrcSetLyric,
   pause as lrcPause,
   setPlaybackRate as lrcSetPlaybackRate,
@@ -52,6 +53,13 @@ export const handlePlay = (time: number) => {
   playbackRevision++
   lrcPlay(time)
   void playDesktopLyric(time)
+}
+
+/** 暂停拖动不会收到新的 play 事件。用目标秒数定位页面，不启动桌面歌词或再次读取旧位置。 */
+export const seekWhilePaused = (seconds: number) => {
+  if (playerState.isPlay || !playerState.musicInfo.id || !Number.isFinite(seconds) || seconds < 0) return
+  playbackRevision++
+  lrcSeek(seconds * 1000)
 }
 
 /**
