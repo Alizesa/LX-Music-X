@@ -129,8 +129,12 @@ export const getLyricInfo = async({ musicInfo, isRefresh, allowToggleSource = tr
       allowToggleSource: cached ? false : allowToggleSource,
     })
     throwIfAborted(signal)
-    // 主接口暂时失败时，网页备用结果不能覆盖已有的翻译和逐字时间。
-    if (cached && isLyricCacheStale(targetMusicInfo, lyricInfo)) return waitForPromise(buildLyricInfo(cached, signal), signal)
+    // 网页结果不能覆盖已有时间轴或译文；只有旧的单语纯文本可能本身就被误解码。
+    if (cached && isLyricCacheStale(targetMusicInfo, lyricInfo)) {
+      const plainOnly = cached.isUnsynced && !cached.tlyric && !cached.rlyric && !cached.lxlyric
+      const unchanged = lyricInfo.isUnsynced && cached.lyric === lyricInfo.lyric && !lyricInfo.tlyric && !lyricInfo.rlyric
+      if (!plainOnly || unchanged) return waitForPromise(buildLyricInfo(cached, signal), signal)
+    }
     if (isFromCache) return waitForPromise(buildLyricInfo(lyricInfo, signal), signal)
     if (targetMusicInfo.id == musicInfo.id) void saveLyric(musicInfo, lyricInfo)
     else void saveLyric(targetMusicInfo, lyricInfo)

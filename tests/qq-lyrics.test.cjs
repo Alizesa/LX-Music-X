@@ -271,6 +271,16 @@ test('ambiguous short plaintext is not decoded into unrelated printable characte
   assert.equal((await parser.parseLyric('Stay')).lyric, 'Stay')
 })
 
+test('plain lines containing numbers or repeated short words are not an opaque encoded block', async() => {
+  for (const lyric of ['Song1\nSong2\nSong3\nSong4', 'Fade\nFade\nFade\nFade']) {
+    const h = sdkHarness(() => appReply({ lyric }))
+    const info = await h.sdk.getLyric(song).promise
+    assert.equal(info.lyric, lyric)
+    assert.equal(info.isUnsynced, true)
+    assert.equal(h.requests.length, 1)
+  }
+})
+
 test('failed QQ decoding uses the web fallback instead of treating an opaque payload as plain text', async() => {
   for (const lyric of ['0123456789abcdef'.repeat(3), Buffer.from([255, 1, 2, 3]).toString('base64')]) {
     const h = sdkHarness(index => index === 0 ? appReply({ lyric }) : reply({ code: 0, lyric: '[00:02]Web' }))
@@ -459,6 +469,24 @@ test('an undecodable main response cannot overwrite an existing translation or w
   assert.equal((await h.get()).lxlyric, cached.lxlyric)
   await flush()
   assert.deepEqual(h.cached(), cached)
+})
+
+test('a fresh web result can correct previously misdecoded plain text but not erase existing translations', async() => {
+  for (const qqLyricVersion of [0, 1]) {
+    const cached = { ...oldLyrics, lyric: ':yr', isUnsynced: true, qqLyricVersion }
+    const api = sdkHarness(index => index % 2 === 0 ? reply({ code: 500 }) : reply({ code: 0, lyric: 'Only' }))
+    const fetchLyrics = () => api.sdk.getLyric(song).promise
+    const h = cacheHarness({ cached, fetchLyrics })
+    assert.equal((await h.get()).lyric, 'Only')
+    await flush()
+    assert.equal(h.cached().lyric, 'Only')
+    assert.equal(h.cached().qqLyricVersion, 0)
+    const translated = { ...cached, lyric: 'Only', tlyric: '唯一' }
+    const richer = cacheHarness({ cached: translated, fetchLyrics })
+    assert.equal((await richer.get()).tlyric, '唯一')
+    await flush()
+    assert.deepEqual(richer.cached(), translated)
+  }
 })
 
 test('old QQ caches with partial translations are also upgraded', async() => {

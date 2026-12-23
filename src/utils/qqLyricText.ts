@@ -3,14 +3,17 @@ export const isReadableLyric = (text: string) => !/[^\t\n\r\u0020-\u007e\u00a0-\
 
 export const readQQLyricPayload = (text: string): { text: string, qrc?: string } => {
   if (!text || !isReadableLyric(text)) return { text: '' }
-  if (!/^[a-z\d+/\s]+={0,2}$/i.test(text) || /^[a-z]{1,4}$/i.test(text)) return { text }
+  if (!/^[a-z\d+/\s=]+$/i.test(text) || /^[a-z]{1,4}$/i.test(text)) return { text }
   const compact = text.replace(/\s/g, '')
-  if (compact.length % 16 === 0 && /^[\da-f]+$/i.test(compact)) return { text: '', qrc: compact }
+  if (!/^[a-z\d+/]+={0,2}$/i.test(compact)) return { text }
+  // 不把多行短歌词拼成一个疑似编码块，例如 Fade 重复四行。
+  const block = compact === text || /^\S{16,}[\r\n]/.test(text)
+  if (block && compact.length % 16 === 0 && /^[\da-f]+$/i.test(compact)) return { text: '', qrc: compact }
 
   // 容忍折行和省略的尾部填充。Buffer 会忽略坏字符，需校验回编码及 UTF-8。
   const body = compact.replace(/=+$/, '')
   const padded = body.padEnd(Math.ceil(body.length / 4) * 4, '=')
-  const encoded = compact.endsWith('=') || (body.length >= 20 && !/[ \t]/.test(text) && /[\d+/]/.test(body))
+  const encoded = compact.endsWith('=') || (block && body.length >= 20 && /[\d+/]/.test(body))
   const invalid = { text: encoded ? '' : text }
   if (body.length % 4 === 1 || compact.length > padded.length) return invalid
   const bytes = Buffer.from(padded, 'base64')
