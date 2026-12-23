@@ -55,9 +55,10 @@ export const handlePlay = (time: number) => {
   void playDesktopLyric(time)
 }
 
-/** 暂停拖动不会收到新的 play 事件。用目标秒数定位页面，不启动桌面歌词或再次读取旧位置。 */
-export const seekWhilePaused = (seconds: number) => {
-  if (playerState.isPlay || !playerState.musicInfo.id || !Number.isFinite(seconds) || seconds < 0) return
+/** 拖动不一定改变播放器状态，不能依赖后续 play 事件。暂停时只定位页面，不启动桌面歌词。 */
+export const seek = (seconds: number) => {
+  if (!playerState.musicInfo.id || !Number.isFinite(seconds) || seconds < 0) return
+  if (playerState.isPlay) return handlePlay(seconds * 1000)
   playbackRevision++
   lrcSeek(seconds * 1000)
 }

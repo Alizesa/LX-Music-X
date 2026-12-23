@@ -165,6 +165,34 @@ test('a paused seek supersedes a late position read and does not parse a hidden 
   t.close()
 })
 
+test('seeking while playing resets the sweep even if the player stays in the playing state', async() => {
+  const t = await pausedLyricHarness()
+  const { events, state } = t.progress
+  state.isPlay = true
+  events.emit('play'); await flush()
+  const reads = t.reads()
+  events.emit('setProgress', 21.75)
+  assert.deepEqual(t.view(), { line: 21, time: 21850 })
+  t.h.advance(450)
+  assert.equal(t.view().line, 22)
+  events.emit('setProgress', 2.25)
+  assert.deepEqual(t.view(), { line: 2, time: 2350 })
+  assert.equal(t.reads(), reads)
+  assert.deepEqual(t.desktopPlays, [3500, 21750, 2250])
+  t.close()
+})
+
+test('a playing seek wins over a pending play read and first page synchronization', async() => {
+  const gate = deferred(); const t = await pausedLyricHarness(gate.promise)
+  t.progress.state.isPlay = true
+  t.progress.events.emit('play')
+  t.progress.events.emit('setProgress', 9.25)
+  gate.resolve(1.5); await flush()
+  assert.deepEqual(t.view(), { line: 9, time: 9350 })
+  assert.deepEqual(t.desktopPlays, [9250])
+  t.close()
+})
+
 test('a native read failure releases the single-flight slot for the next tick', async() => {
   const h = harness()
   h.events.emit('play')
