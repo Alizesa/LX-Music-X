@@ -14,6 +14,7 @@ import { discardRedirectedAudioProbe } from '@/core/musicUrlValidation'
 import { getCachedQQMusicPlaybackMembership } from '@/utils/qqMusicMembership'
 import { getQQMusicUrlByAccount } from '@/core/qqMusicUrl'
 import { QQ_LYRIC_CACHE_VERSION } from '@/config/constant'
+import { readQQLyricPayload } from '@/utils/qqLyricText'
 import { getEnabledMusicSourceIds, getMusicUrlByPriority, isMusicUrlFailed, markMusicUrlFailed, prepareMusicUrl, type MusicUrlRequestOptions, type OnlineMusicUrl, type ValidateMusicUrl } from './sourcePriority'
 import { getMusicUrlCacheContext } from '@/utils/musicUrlCache'
 import { playbackLog, type PlaybackLogContext } from '@/utils/playbackLog'
@@ -149,14 +150,19 @@ export const buildLyricInfo = async(lyricInfo: MakeOptional<LX.Player.LyricInfo,
   return { ...lyricInfo, lyric, tlyric, rlyric, lxlyric, rawlrcInfo }
 }
 
-export const isLyricCacheStale = (musicInfo: LX.Music.MusicInfo, lyricInfo: Pick<LX.Player.LyricInfo, 'isEdited' | 'qqLyricVersion'>) =>
-  musicInfo.source === 'tx' && !lyricInfo.isEdited && (lyricInfo.qqLyricVersion ?? 0) < QQ_LYRIC_CACHE_VERSION
+export const isLyricCacheStale = (musicInfo: LX.Music.MusicInfo, lyricInfo: Pick<LX.Player.LyricInfo, 'isEdited' | 'qqLyricVersion' | 'isUnsynced'>) => {
+  if (musicInfo.source !== 'tx' || lyricInfo.isEdited) return false
+  // v1 中已有时间轴的歌词不受影响，不为它们重新请求音源。
+  return (lyricInfo.qqLyricVersion ?? 0) < (lyricInfo.isUnsynced ? QQ_LYRIC_CACHE_VERSION : 1)
+}
 
 export const getCachedLyricInfo = async(musicInfo: LX.Music.MusicInfo, allowStale = false, signal?: AbortSignal): Promise<LX.Player.LyricInfo | null> => {
   const lrcInfo = await waitForPromise(getStoreLyric(musicInfo), signal)
   if (lrcInfo.isEdited && isUsableLyricInfo(lrcInfo)) return lrcInfo
   if (!allowStale && isLyricCacheStale(musicInfo, lrcInfo)) return null
-  // lrcInfo = {}
+  // 旧纯文本可离线回退，但不能拿误存的编码串挡住有效的网页歌词（包括本地匹配的副本）。
+  if (lrcInfo.isUnsynced && lrcInfo.qqLyricVersion != null && lrcInfo.qqLyricVersion < QQ_LYRIC_CACHE_VERSION &&
+      readQQLyricPayload(lrcInfo.lyric).text !== lrcInfo.lyric) return null
   if (isUsableLyricInfo(lrcInfo) && lrcInfo.tlyric != null) {
     if (lrcInfo.rlyric == null) {
       if (!['wy', 'kg'].includes(musicInfo.source)) return lrcInfo

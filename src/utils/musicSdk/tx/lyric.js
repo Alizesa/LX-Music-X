@@ -4,25 +4,16 @@ import { httpFetch } from '../../request'
 import { requestMsg } from '../../message'
 import { decodeQrc } from './qrcDecode'
 import { throwIfAborted } from '@/utils/abort'
+import { isReadableLyric, readQQLyricPayload } from '@/utils/qqLyricText'
 
-// 同一接口可能返回 QRC 密文、Base64 或明文，crypt=0 时也可能仍有 QRC 密文。
-const decodeBase64Text = text => {
-  if (text.length % 4 !== 0 || !/^[A-Za-z0-9+/]+={0,2}$/.test(text)) return ''
-  const decoded = Buffer.from(text, 'base64').toString('utf8')
-  return decoded.includes('�') ? '' : decoded
-}
 const decodeLyricText = async(raw, signal) => {
   throwIfAborted(signal)
   if (typeof raw != 'string') return ''
-  const text = raw.trim()
-  if (!text) return ''
-  if (text.includes('[') || text.includes('LyricContent=')) return text
-  if (/^[\da-f]+$/i.test(text) && text.length % 16 === 0) {
-    const decoded = await decodeQrc(text, signal)
-    throwIfAborted(signal)
-    if (decoded) return decoded
-  }
-  return decodeBase64Text(text) || text
+  const { text, qrc } = readQQLyricPayload(raw.trim())
+  if (!qrc) return text
+  const decoded = await decodeQrc(qrc, signal)
+  throwIfAborted(signal)
+  return decoded && isReadableLyric(decoded) ? decoded : ''
 }
 
 export const decodeLyric = async(lrc, tlrc, rlrc, signal) => {
@@ -33,6 +24,7 @@ export const decodeLyric = async(lrc, tlrc, rlrc, signal) => {
   return { lyric, tlyric, rlyric }
 }
 
+const normalizedTime = /^\[\d+:\d{2}\.\d{3}\]/m
 const parseTools = {
   rxps: {
     lineTime: /^\[(\d+),\d+\]/,
@@ -153,7 +145,7 @@ const parseTools = {
     if (lrc) {
       const rawLyric = this.removeTag(lrc)
       Object.assign(info, this.parseLyric(rawLyric))
-      if (!/\[\d+:\d{2}\.\d{3}\]/.test(info.lyric)) {
+      if (!normalizedTime.test(info.lyric)) {
         const plain = this.buildPlainLyric(rawLyric)
         if (plain) {
           info.lyric = plain
@@ -176,10 +168,18 @@ const LYRIC_HEADERS = {
 }
 
 export default {
-  async parseLyric(lrc, tlrc, rlrc, signal = this.requestSignal) {
+  async parseLyric(lrc, tlrc, rlrc, signal = this.requestSignal, alternate) {
     const { lyric, tlyric, rlyric } = await decodeLyric(lrc, tlrc, rlrc, signal)
     throwIfAborted(signal)
-    return parseTools.parse(lyric, tlyric, rlyric)
+    const info = parseTools.parse(lyric, tlyric, rlyric)
+    // 同一响应有时另带逐字正文。优先利用已有时间轴，不重取翻译或额外请求网页。
+    if (typeof alternate == 'string' && alternate !== lrc && !normalizedTime.test(info.lyric)) {
+      const other = await decodeLyricText(alternate, signal)
+      throwIfAborted(signal)
+      const timed = parseTools.parse(other, tlyric, rlyric)
+      if (normalizedTime.test(timed.lyric)) return timed
+    }
+    return info
   },
   getLyric(mInfo) {
     let cancelled = false
@@ -222,9 +222,9 @@ export default {
           })
           if (body?.code !== 0 || body.req?.code !== 0) throw new Error('Get lyric failed')
           const data = body.req.data
-          const info = await this.parseLyric(data?.lyric || data?.qrc, data?.trans, data?.roma)
+          const info = await this.parseLyric(data?.lyric || data?.qrc, data?.trans, data?.roma, this.requestSignal, data?.qrc)
           throwIfCancelled()
-          if (info.isUnsynced || /\[\d+:\d{2}\.\d{3}\]/.test(info.lyric)) return info
+          if (info.isUnsynced || normalizedTime.test(info.lyric)) return info
         } catch (error) {
           throwIfCancelled()
           if (!songmid) throw error
@@ -236,7 +236,7 @@ export default {
         if (body?.code !== 0) throw new Error('Get lyric failed')
         const info = await this.parseLyric(body.lyric, body.trans, body.roma)
         throwIfCancelled()
-        if (!info.isUnsynced && !/\[\d+:\d{2}\.\d{3}\]/.test(info.lyric)) throw new Error('Get lyric failed')
+        if (!info.isUnsynced && !normalizedTime.test(info.lyric)) throw new Error('Get lyric failed')
         // 网页接口的内容可能缺翻译/逐字时间，只作临时缓存；下次加载仍可重试主接口。
         return { ...info, qqLyricVersion: 0 }
       })().catch(error => {

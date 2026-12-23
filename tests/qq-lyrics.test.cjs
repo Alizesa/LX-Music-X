@@ -33,6 +33,7 @@ const load = (file, mocks = {}) => {
       if (name === '@/utils/playbackLog' && !Object.hasOwn(mocks, name)) return require('./helpers/playback-log.cjs')
       if (name === '@/core/musicUrlValidation' && !Object.hasOwn(mocks, name)) return require('./helpers/load.cjs').load('src/core/musicUrlValidation.ts', { '@/utils/nativeModules/remoteAudio': {} })
       if (name === '@/utils/qqMusicMembership' && !Object.hasOwn(mocks, name)) return require('./helpers/load.cjs').load('src/utils/qqMusicMembership.ts')
+      if (name === '@/utils/qqLyricText') return load('src/utils/qqLyricText.ts')
       assert.ok(Object.hasOwn(mocks, name), `Unexpected import: ${name}`)
       return mocks[name]
     },
@@ -182,6 +183,47 @@ test('untimed plain-text web fallback lyrics are also usable', async() => {
   assert.equal(h.requests.length, 2)
 })
 
+test('wrapped and unpadded Base64 preserve timing, translations and plain lyrics', async() => {
+  const encode = text => Buffer.from(text).toString('base64').replace(/=+$/, '').replace(/(.{12})/g, '$1\r\n')
+  const info = await parser.parseLyric(encode('[00:01.000]Hello'), encode(translated), encode('[00:01.000]hello'))
+  assert.equal(info.lyric, '[00:01.000]Hello')
+  assert.equal(info.tlyric, '[00:01.000]译文')
+  assert.equal(info.rlyric, '[00:01.000]hello')
+  const plain = await parser.parseLyric(encode('第一行\n第二行'))
+  assert.equal(plain.lyric, '第一行\n第二行')
+  assert.equal(plain.isUnsynced, true)
+})
+
+test('ambiguous short plaintext is not decoded into unrelated printable characters', async() => {
+  const h = sdkHarness(index => index === 0 ? appReply({ lyric: '' }) : reply({ code: 0, lyric: 'Only' }))
+  assert.equal((await h.sdk.getLyric(song).promise).lyric, 'Only')
+  assert.equal((await parser.parseLyric('Only')).lyric, 'Only')
+  assert.equal((await parser.parseLyric('Stay')).lyric, 'Stay')
+})
+
+test('failed QQ decoding uses the web fallback instead of treating an opaque payload as plain text', async() => {
+  for (const lyric of ['0123456789abcdef'.repeat(3), Buffer.from([255, 1, 2, 3]).toString('base64')]) {
+    const h = sdkHarness(index => index === 0 ? appReply({ lyric }) : reply({ code: 0, lyric: '[00:02]Web' }))
+    const info = await h.sdk.getLyric(song).promise
+    assert.equal(info.lyric, '[00:02.000]Web')
+    assert.equal(info.qqLyricVersion, 0)
+    assert.equal(h.requests.length, 2)
+    const failed = sdkHarness(index => index === 0 ? appReply({ lyric }) : reply({ code: 0, lyric }))
+    await assert.rejects(failed.sdk.getLyric(song).promise, /Get lyric failed/)
+  }
+})
+
+test('a timed alternative in the same response wins over invalid or plain text without another request', async() => {
+  for (const lyric of ['0123456789abcdef', 'plain text']) {
+    const h = sdkHarness(() => appReply({ lyric, qrc: main, trans: translated }))
+    const info = await h.sdk.getLyric(song).promise
+    assert.equal(info.lyric, '[00:01.000]hello')
+    assert.equal(info.lxlyric, '[00:01.000]<0,1000>hello')
+    assert.equal(info.tlyric, '[00:01.000]译文')
+    assert.equal(h.requests.length, 1)
+  }
+})
+
 test('a rejected main request falls back to web lyrics, including its translation', async() => {
   const h = sdkHarness(index => index === 0
     ? reply({ code: 0, req: { code: 500 } })
@@ -305,6 +347,41 @@ test('unsynced plain lyrics pass core validation and are reused from cache', asy
   assert.deepEqual(h.cached(), unsynced)
   assert.equal((await h.get()).lyric, unsynced.lyric)
   assert.equal(h.requests(), 1)
+})
+
+test('only affected v1 QQ caches need repair; timed and edited lyrics do not trigger a request', async() => {
+  const cached = { ...newLyrics, qqLyricVersion: 1 }
+  const timed = cacheHarness({ cached })
+  assert.equal((await timed.get()).lyric, cached.lyric)
+  assert.equal(timed.requests(), 0)
+  const damaged = { ...cached, lyric: 'WzAwOjAxLjAwMF1IZWxsbw', isUnsynced: true }
+  const h = cacheHarness({ cached: damaged })
+  assert.equal((await h.get()).lyric, newLyrics.lyric)
+  await flush()
+  assert.deepEqual(h.cached(), newLyrics)
+  assert.equal((await h.get()).lyric, newLyrics.lyric)
+  assert.equal(h.requests(), 1)
+  const edited = cacheHarness({ cached, edited: damaged })
+  assert.equal((await edited.get()).lyric, damaged.lyric)
+  assert.equal(edited.requests(), 0)
+})
+
+test('a broken old plain cache cannot hide a working web fallback, but real plain text survives offline', async() => {
+  const cached = { ...oldLyrics, isUnsynced: true, qqLyricVersion: 1, lyric: '0123456789abcdef'.repeat(3) }
+  const api = sdkHarness(index => index === 0 ? reply({ code: 500 }) : reply({ code: 0, lyric: '[00:02]Web' }))
+  const h = cacheHarness({ cached, fetchLyrics: () => api.sdk.getLyric(song).promise })
+  assert.equal((await h.get()).lyric, '[00:02.000]Web')
+  const plain = cacheHarness({ cached: { ...cached, lyric: 'Only' }, fetchLyrics: async() => { throw new Error('offline') } })
+  assert.equal((await plain.get()).lyric, 'Only')
+})
+
+test('an undecodable main response cannot overwrite an existing translation or word timeline', async() => {
+  const cached = { ...oldLyrics, tlyric: translated, lxlyric: '[00:01.000]<0,1000>hello' }
+  const api = sdkHarness(index => index === 0 ? appReply({ lyric: '0123456789abcdef' }) : reply({ code: 0, lyric: 'Only' }))
+  const h = cacheHarness({ cached, fetchLyrics: () => api.sdk.getLyric(song).promise })
+  assert.equal((await h.get()).lxlyric, cached.lxlyric)
+  await flush()
+  assert.deepEqual(h.cached(), cached)
 })
 
 test('old QQ caches with partial translations are also upgraded', async() => {
