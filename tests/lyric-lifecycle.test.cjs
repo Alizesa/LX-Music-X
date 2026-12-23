@@ -380,30 +380,62 @@ test('a backward seek and rate change re-arm only the next word; pause, hide and
   h.host.unmount(word); h.host.unmount(frame)
 })
 
-test('hidden word-timed lyrics release parsed word ranges', () => {
+test('the player bar and line-only detail never parse word rows, even across track changes', async() => {
+  const h = await harness(); const bar = h.frame(); const detail = h.frame()
+  const renderBar = () => h.host.render(bar, () => h.api.useLrcPlay(true))
+  const setSong = name => {
+    const base = lyrics(500, name)
+    h.api.setLyric(base, '', '', base.replace(/]/g, ']<0,500>'))
+    h.api.play(0)
+  }
+  setSong('A'); renderBar(); await flush()
+  assert.equal(renderBar().text, 'A 0')
+  assert.equal(h.wordLineReads(), 0)
+  assert.equal(h.render(detail, false).lines[0].words, undefined)
+  setSong('B'); await flush(); h.advance(1200)
+  assert.equal(h.render(detail, false).current.text, 'B 1')
+  assert.equal(h.wordLineReads(), 0)
+  const words = h.render(detail).lines[1].words
+  assert.equal(words[0].text, 'B 1')
+  assert.equal(h.render(detail).lines[1].words, words)
+  assert.equal(h.wordLineReads(), 500)
+  assert.equal(h.render(detail, false).lines[1].words, undefined)
+  assert.equal(renderBar().text, 'B 1')
+  detail.visible = false; h.render(detail)
+  setSong('C'); await flush(); renderBar()
+  assert.equal(h.wordLineReads(), 500)
+  h.host.unmount(detail); h.host.unmount(bar)
+})
+
+test('hidden or disabled word-timed lyrics release parsed ranges while the player bar remains subscribed', () => {
   const result = spawnSync(process.execPath, ['--expose-gc', '-e', `
     const assert = require('node:assert/strict')
     const { harness, lyrics, flush } = require('./tests/helpers/lyric-runtime.cjs')
     ;(async () => {
-      const h = await harness()
-      const frame = h.frame()
+      const h = await harness({ scroll: true })
+      const frame = h.frame(); const bar = h.frame()
       const base = lyrics(500)
       const wordLyric = base.split('\\n').map(line => line.replace(/^(\\[[^\\]]+])/, '$1<0,500>')).join('\\n')
       h.api.setLyric(base, '', '', wordLyric)
+      h.host.render(bar, () => h.api.useLrcPlay(true))
       await flush()
-      h.render(frame)
-      let view = h.render(frame)
-      const grouped = new WeakRef(view.lines[0].words)
-      const source = new WeakRef(view.lines)
-      assert.ok(grouped.deref().length)
-      view = null
-      frame.visible = false
-      h.render(frame)
-      global.keepMountedLyric = { h, frame }
-      for (let i = 0; i < 12; i++) { await flush(); global.gc() }
+      global.keepMountedLyric = { h, frame, bar }
+      for (const hide of [false, true]) {
+        let view = h.render(frame)
+        const grouped = new WeakRef(view.lines[0].words)
+        const source = new WeakRef(view.lines)
+        assert.ok(grouped.deref().length)
+        view = null
+        frame.visible = !hide
+        h.render(frame, hide)
+        h.advance(64)
+        for (let i = 0; i < 10; i++) { await flush(); global.gc() }
+        assert.equal(h.parser().lines.length, 500)
+        assert.equal(grouped.deref() === undefined, true, 'unused word ranges must be released')
+        assert.equal(source.deref() === undefined, true, 'unused word rows must be released')
+      }
+      h.host.unmount(bar)
       assert.equal(h.parser().lines.length, 0)
-      assert.equal(grouped.deref() === undefined, true, 'hidden word ranges must be released')
-      assert.equal(source.deref() === undefined, true, 'hidden lyric rows must be released')
       h.host.unmount(frame)
     })().catch(error => { console.error(error); process.exitCode = 1 })
   `], { cwd: process.cwd(), encoding: 'utf8', timeout: 20000 })

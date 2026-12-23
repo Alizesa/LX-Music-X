@@ -112,7 +112,6 @@ const LrcLine = memo(({ line, lineNum, activeLine, fontSizeSetting }: LineProps)
   const lrcColor = useSettingValue('playDetail.style.lyricColor')
   const lrcActiveColor = useSettingValue('playDetail.style.lyricActiveColor')
   const lrcOpacity = useSettingValue('playDetail.style.lyricOpacity')
-  const wordMode = useSettingValue('playDetail.isWordByWordLyric')
   const size = lrcFontSize / 10
   const lineHeight = setSpText(size) * 1.3
   const isActive = activeLine == lineNum
@@ -138,7 +137,7 @@ const LrcLine = memo(({ line, lineNum, activeLine, fontSizeSetting }: LineProps)
     lrcActiveColor,
     lrcOpacity,
   }), [theme, lrcColor, lrcActiveColor, lrcOpacity])
-  const showWords = wordMode && isActive && !!line.words?.length
+  const showWords = isActive && !!line.words?.length
 
   // textBreakStrategy="simple" 用于解决某些设备上字体被截断的问题
   // https://stackoverflow.com/a/72822360
@@ -195,7 +194,8 @@ const datasetKey = (lines: Line[]) => {
 const lineKey: FlatListType['keyExtractor'] = (_item, index) => String(index)
 
 export default ({ fontSizeSetting }: { fontSizeSetting: FontSizeSetting }) => {
-  const lyricLines = useLrcSet()
+  const wordMode = useSettingValue('playDetail.isWordByWordLyric')
+  const lyricLines = useLrcSet(wordMode)
   const { line } = useLrcPlay()
   const unsynced = lyricLines.length > 0 && lyricLines[0].time < 0
   const activeLine = unsynced ? -1 : line

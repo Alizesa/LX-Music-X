@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import Lyric, { type Line as BaseLine, type Lines } from 'lrc-file-parser'
 import { useScreenVisible } from '@/utils/hooks/useScreenVisible'
 import { lyricTimeExp, normalizeLyricTimes, readLyricLine } from '@/utils/lyricTime'
@@ -28,7 +28,6 @@ let translationText = ''
 let romaText = ''
 let wordLyricText = ''
 let unsynced = false
-let parsedWordMap: Map<number, LyricWord[]> | null = null
 let showTranslation = false
 let showRoma = false
 let playing = false
@@ -43,7 +42,6 @@ let readPosition: (() => Promise<number>) | undefined
 
 const parseWordLyrics = (text: string) => {
   const map = new Map<number, LyricWord[]>()
-  if (!text) return map
   for (const rawLine of text.split(/\r\n|\r|\n/)) {
     const line = readLyricLine(rawLine)
     if (!line) continue
@@ -79,13 +77,14 @@ const parseWordLyrics = (text: string) => {
   return map
 }
 
-const attachWords = (lines: Lines): Line[] => {
-  const wordMap = parsedWordMap
-  if (!wordMap?.size || !lines.length) return lines as Line[]
+const attachWords = (lines: Lines, text: string): Line[] => {
+  if (!text || !lines.length || lines[0].time < 0) return lines
+  const wordMap = parseWordLyrics(text)
+  if (!wordMap.size) return lines
   return lines.map(line => {
     const words = wordMap.get(line.time)
-    if (!words?.length) return line as Line
-    if (words.map(word => word.text).join('').trim() !== line.text.trim()) return line as Line
+    if (!words?.length) return line
+    if (words.map(word => word.text).join('').trim() !== line.text.trim()) return line
     return { ...line, words }
   })
 }
@@ -131,8 +130,7 @@ const getParser = () => {
     },
     onSetLyric(lines) {
       if (staticMode) return
-      const nextLines = attachWords(lines)
-      currentLines = nextLines.length ? nextLines : EMPTY_LINES
+      currentLines = lines.length ? lines : EMPTY_LINES
       currentLine = EMPTY_LINE
       for (const hook of playHooks) hook(-1, '')
       for (const hook of setLyricHooks) hook(currentLines)
@@ -146,7 +144,6 @@ const ensureParsed = () => {
   const staticLines = buildStaticLines()
   if (staticLines) {
     staticMode = true
-    parsedWordMap = null
     parser?.pause()
     parser?.setLyric('', [])
     currentLines = staticLines
@@ -156,7 +153,6 @@ const ensureParsed = () => {
     return
   }
   staticMode = false
-  parsedWordMap = parseWordLyrics(wordLyricText)
   const extended: string[] = []
   if (showTranslation && translationText) extended.push(normalizeLyricTimes(translationText))
   if (showRoma && romaText) extended.push(normalizeLyricTimes(romaText))
@@ -165,7 +161,6 @@ const ensureParsed = () => {
 const clearParsed = () => {
   parser?.pause()
   staticMode = false
-  parsedWordMap = null
   parser?.setLyric('', [])
   parsed = false
   currentLines = EMPTY_LINES
@@ -225,7 +220,6 @@ export const setLyric = (lyric: string, translation = '', romalrc = '', wordLyri
   romaText = romalrc
   wordLyricText = wordLyric
   unsynced = isUnsynced
-  parsedWordMap = null
   parsed = false
   if (observing) {
     ensureParsed()
@@ -330,7 +324,7 @@ export const useLrcWordClock = (cells: ReadonlyArray<{ at: number }>) => {
   return time
 }
 
-export const useLrcSet = () => {
+export const useLrcSet = (wordMode = true) => {
   const visible = useScreenVisible()
   const [lines, setLines] = useState<Lines>(visible ? currentLines : EMPTY_LINES)
   useEffect(() => {
@@ -343,6 +337,9 @@ export const useLrcSet = () => {
       updateObservation()
     }
   }, [visible])
-  return lines
+  // 共享解析器和底栏只持有基础行；逐字数据仅归可见、开启逐字模式的详情页所有。
+  const rows = visible ? lines : EMPTY_LINES
+  const words = wordMode && visible && lines === currentLines ? wordLyricText : ''
+  return useMemo(() => attachWords(rows, words), [rows, words])
 }
 

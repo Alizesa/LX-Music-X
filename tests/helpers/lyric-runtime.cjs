@@ -25,8 +25,13 @@ const harness = async({ read, scroll = false } = {}) => {
   class ObservedLyric extends module.exports { constructor(options) { super(options); parser = this } }
   const host = hookHost()
   host.react.useLayoutEffect = host.react.useEffect
+  const lyricTime = load('src/utils/lyricTime.ts')
+  let wordLineReads = 0
   const api = load('src/plugins/lyric.ts', {
-    react: host.react, 'lrc-file-parser': { default: ObservedLyric }, '@/utils/hooks/useScreenVisible': { useScreenVisible: host.visible },
+    react: host.react,
+    'lrc-file-parser': { default: ObservedLyric },
+    '@/utils/hooks/useScreenVisible': { useScreenVisible: host.visible },
+    '@/utils/lyricTime': { ...lyricTime, readLyricLine(line) { wordLineReads++; return lyricTime.readLyricLine(line) } },
   }, { Date: ClockDate, performance, ...timers })
   await api.init(async() => { reads++; return read ? read(reads) : position })
   const scrollApi = scroll ? load('src/screens/PlayDetail/components/useLyricScroll.ts', {
@@ -42,8 +47,8 @@ const harness = async({ read, scroll = false } = {}) => {
     value.connect = tree => { if (tree.scroll) tree.scroll.flatListRef.current = { scrollToIndex(options) { scrolls.push(options) }, scrollToOffset() {} } }
     return value
   }
-  const render = frame => host.render(frame, () => {
-    const lines = api.useLrcSet()
+  const render = (frame, wordMode = true) => host.render(frame, () => {
+    const lines = api.useLrcSet(wordMode)
     const current = api.useLrcPlay()
     return { lines, current, scroll: scrollApi?.useLyricScroll(lines, current.line, false) }
   })
@@ -56,6 +61,7 @@ const harness = async({ read, scroll = false } = {}) => {
     scrolls,
     parser: () => parser,
     reads: () => reads,
+    wordLineReads: () => wordLineReads,
     setPosition: value => { position = value },
     advance(ms) {
       const end = now + ms
