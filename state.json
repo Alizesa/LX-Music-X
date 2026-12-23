@@ -1,11 +1,11 @@
 {
   "schemaVersion": 1,
   "versionCodeBase": 100000,
-  "sequence": 32,
+  "sequence": 33,
   "lastStableVersion": "1.9.7",
   "nextTargetVersion": "1.9.8",
   "branches": {
-    "Next": "5d922ac8ba990e1c60f912ca91b97e0b61dc444d",
+    "Next": "074b0b53c51855504169f17a917191ea4ffb4fe6",
     "master": "93da18ab6ca278706c18fc14812aca9f4203cf44"
   },
   "events": {},
@@ -519,6 +519,17 @@
         "desc": "- fix: use configured lyric colors and opacity for word progress (5d922ac8)"
       },
       "publishedAt": "2026-12-22T15:32:57.649Z"
+    },
+    "Next/074b0b53c51855504169f17a917191ea4ffb4fe6": {
+      "branch": "Next",
+      "sourceSha": "074b0b53c51855504169f17a917191ea4ffb4fe6",
+      "before": "5d922ac8ba990e1c60f912ca91b97e0b61dc444d",
+      "channel": "next",
+      "sequence": 33,
+      "version": "1.9.8-next.33",
+      "versionCode": 100033,
+      "tag": "v1.9.8-next.33",
+      "status": "allocated"
     }
   },
   "channels": {
