@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
   "versionCodeBase": 100000,
-  "sequence": 33,
-  "lastStableVersion": "1.9.7",
-  "nextTargetVersion": "1.9.8",
+  "sequence": 34,
+  "lastStableVersion": "1.9.8",
+  "nextTargetVersion": "1.9.9",
   "branches": {
     "Next": "074b0b53c51855504169f17a917191ea4ffb4fe6",
-    "master": "93da18ab6ca278706c18fc14812aca9f4203cf44"
+    "master": "074b0b53c51855504169f17a917191ea4ffb4fe6"
   },
   "events": {},
   "builds": {
@@ -535,6 +535,17 @@
         "desc": "- fix: preserve QQ word timing and aligned lyric text during fallback and cache upgrades (074b0b53)\n- fix: rebase lyric sweeps when seeking without a playback state change (3d24c0c9)\n- feat: sweep lyric highlights across measured text on the Android UI thread (725d7756)\n- fix: recover stale QQ web lyrics without discarding short plain lines (561da85b)\n- fix: sync paused lyric lines and word progress on seek without restarting playback (183404cc)\n- perf: scope parsed word lyrics to visible word-mode detail views (c609e12a)\n- perf: wake lyric highlighting only at character transitions (bbcfd41a)\n- fix: retain aligned plain QQ translations and romanization through local playback (001fe59f)\n- fix: share leading lyric time parsing and carry static lyrics through playback (152b5516)\n- fix: keep word highlighting and line timing aligned across playback rates (c3c77e55)\n- fix: reject broken QQ lyric payloads and repair affected plain caches (e2bdfb96)"
       },
       "publishedAt": "2026-12-23T23:05:35.323Z"
+    },
+    "master/074b0b53c51855504169f17a917191ea4ffb4fe6": {
+      "branch": "master",
+      "sourceSha": "074b0b53c51855504169f17a917191ea4ffb4fe6",
+      "before": "93da18ab6ca278706c18fc14812aca9f4203cf44",
+      "channel": "stable",
+      "sequence": 34,
+      "version": "1.9.8",
+      "versionCode": 100034,
+      "tag": "v1.9.8",
+      "status": "allocated"
     }
   },
   "channels": {
