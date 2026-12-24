@@ -66,16 +66,15 @@ test('the lyric FlatList starts a fresh measurement table only on dataset change
   const Lyric = load('src/screens/PlayDetail/components/Lyric.tsx', {
     react: h.react,
     'react/jsx-runtime': jsxRuntime,
-    'react-native': { FlatList: 'FlatList', View: 'View', Platform: { OS: 'android' }, UIManager: { getViewManagerConfig: () => null } },
+    'react-native': { FlatList: 'FlatList', View: 'View', Text: 'Text', Platform: { OS: 'android' }, UIManager: { getViewManagerConfig: () => null } },
     '@/plugins/lyric': { useLrcSet: () => lines, useLrcPlay: () => ({ line }) },
     '@/store/setting/hook': { useSettingValue: () => false },
-    '@/store/theme/hook': {},
-    '@/components/common/Text': {},
+    '@/store/theme/hook': { useTheme: () => ({}) },
     '@/utils/tools': { createStyle: x => x },
-    '@/utils/pixelRatio': {},
+    '@/utils/pixelRatio': { setSpText: value => value },
     './PlayLine': {},
     './useLyricScroll': { useLyricScroll: () => ({}) },
-    './lrcColors': {},
+    './lrcColors': { resolveLrcColors: () => ({ color: '#fff', translationColor: '#ddd', opacity: 1, translationOpacity: 0.6 }) },
   }).default
   const list = () => elements(h.render(frame, () => Lyric({ fontSizeSetting: 'size' })), 'FlatList')[0]
   const first = list(); line++; assert.equal(list().key, first.key)

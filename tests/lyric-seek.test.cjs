@@ -131,7 +131,7 @@ const screenHarness = () => {
     react: host.react,
     'react/jsx-runtime': { jsx, jsxs: jsx },
     'react-native': native,
-    '@/components/common/Text': { default: 'Text', AnimatedColorText: 'Text' },
+    '@/components/common/Text': { default: 'Text' },
     '@/utils/tools': { createStyle: value => value },
     '@/store/theme/hook': { useTheme: () => ({}) },
     '@/theme': { BorderWidths: {} },
@@ -153,10 +153,10 @@ const screenHarness = () => {
     ...common,
     '@/plugins/lyric': { useLrcSet: () => lines, useLrcPlay: () => ({ line: 76 }) },
     '@/store/setting/hook': { useSettingValue: () => showProgress },
-    '@/utils/pixelRatio': {},
+    '@/utils/pixelRatio': { setSpText: value => value },
     './PlayLine': { default: PlayLine },
     './useLyricScroll': scroll,
-    './lrcColors': {},
+    './lrcColors': { resolveLrcColors: () => ({ color: '#fff', translationColor: '#ddd', opacity: 1, translationOpacity: 0.6 }) },
   }, timers).default
   let flat; let markerElement
   screen.connect = tree => {

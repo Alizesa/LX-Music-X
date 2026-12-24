@@ -25,6 +25,7 @@ const renderWordLine = async(t, {
     'react-native': {
       View: 'View',
       FlatList: 'FlatList',
+      Text: 'Text',
       Platform: { OS: 'android' },
       UIManager: { getViewManagerConfig: name => installed && name === 'LXWordLyricSweep' ? {} : null },
       requireNativeComponent: name => { assert.ok(installed); return name },
@@ -32,7 +33,6 @@ const renderWordLine = async(t, {
     '@/plugins/lyric': h.api,
     '@/store/theme/hook': { useTheme: () => ({}) },
     '@/store/setting/hook': { useSettingValue: key => settings[key] },
-    '@/components/common/Text': { default: 'Text', AnimatedColorText: 'AnimatedText' },
     '@/utils/tools': { createStyle: value => value },
     '@/utils/pixelRatio': { setSpText: value => value },
     './PlayLine': { default: 'PlayLine' },
@@ -79,18 +79,22 @@ test('both text layers share one layout and keep the user colors, opacity and al
     const layers = elements(sweep, 'Text')
     assert.equal(layers.length, 2)
     const [base, active] = layers.map(layer => layer.props)
-    assert.equal(base.color, 'rgba(0, 0, 0, 0.8)')
+    assert.equal(base.style.color, 'rgba(0, 0, 0, 0.8)')
     assert.equal(base.style.opacity, 0.6)
-    assert.equal(active.color, 'rgb(1,2,3)')
+    assert.equal(active.style.color, 'rgb(1,2,3)')
     assert.equal(active.style.opacity, 1)
     assert.equal(active.style.position, 'absolute')
+    assert.equal(active.style.left, 0)
+    assert.equal(active.style.right, 0)
+    assert.equal(active.style.top, 0)
+    assert.equal(active.style.bottom, 0)
     assert.equal(active.accessible, false)
     assert.equal(active.importantForAccessibility, 'no-hide-descendants')
     for (const layer of [base, active]) {
       assert.equal(layer.children, 'hello world')
       assert.equal(layer.style.textAlign, align)
       assert.equal(layer.style.lineHeight, base.style.lineHeight)
-      assert.equal(layer.size, 22)
+      assert.equal(layer.style.fontSize, 22)
       assert.equal(layer.textBreakStrategy, 'simple')
     }
   }
@@ -110,9 +114,10 @@ test('matching colors still use opacity, with no forced decoration at full opaci
   assert.deepEqual(elements(render(), 'Text').map(layer => layer.props.style.opacity), [0.6, 1])
   const full = await renderWordLine(t, { ...colors, opacity: 100 })
   const line = full.render()
-  assert.equal(line.type, 'AnimatedText')
-  assert.equal(line.props.color, '#fff')
-  assert.equal(line.props.opacity, 1)
+  assert.equal(line.type, 'Text')
+  assert.equal(line.props.children, 'hello world')
+  assert.equal(line.props.style.color, '#fff')
+  assert.equal(line.props.style.opacity, 1)
   assert.equal(line.props.style.textDecorationLine, undefined)
 })
 
@@ -120,9 +125,9 @@ test('old APKs, disabled word mode and mismatched text fall back to a regular ac
   for (const options of [{ installed: false }, { wordMode: false }, { timed: '<0,1000>different' }]) {
     const { h, render } = await renderWordLine(t, options)
     const line = render()
-    assert.equal(line.type, 'AnimatedText')
+    assert.equal(line.type, 'Text')
     assert.equal(line.props.children, 'hello world')
-    assert.equal(line.props.color, '#fff')
+    assert.equal(line.props.style.color, '#fff')
     if (!options.timed) assert.equal(h.wordLineReads(), 0)
     assert.equal(h.tasks.size, 0)
   }

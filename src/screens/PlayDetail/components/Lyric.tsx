@@ -1,14 +1,13 @@
 import { memo, useEffect, useMemo, type ComponentProps } from 'react'
-import { View, FlatList, Platform, UIManager, requireNativeComponent, type ViewProps, type FlatListProps } from 'react-native'
+import { View, FlatList, Platform, UIManager, requireNativeComponent, Text as RNText, type TextStyle, type ViewProps, type FlatListProps } from 'react-native'
 import { type Line, type LyricWord, useLrcPlay, useLrcSet, useLrcWordClock } from '@/plugins/lyric'
 import { createStyle } from '@/utils/tools'
 import { useTheme } from '@/store/theme/hook'
 import { useSettingValue } from '@/store/setting/hook'
-import Text, { AnimatedColorText } from '@/components/common/Text'
 import { setSpText } from '@/utils/pixelRatio'
 import PlayLine from './PlayLine'
 import { useLyricScroll } from './useLyricScroll'
-import { resolveLrcColors, type LrcColors } from './lrcColors'
+import { resolveLrcColors } from './lrcColors'
 
 
 type FlatListType = FlatListProps<Line>
@@ -45,68 +44,52 @@ const buildSweep = (words: LyricWord[]) => {
   return { text, timings }
 }
 
-const WordLine = ({ words, activeColors, inactiveColors, size, textAlign, lineHeight }: {
+const WordLine = ({ words, activeStyle, inactiveStyle, sweepStyle }: {
   words: LyricWord[]
-  activeColors: LrcColors
-  inactiveColors: LrcColors
-  size: number
-  textAlign: 'center' | 'left' | 'right'
-  lineHeight: number
+  activeStyle: TextStyle
+  inactiveStyle: TextStyle
+  sweepStyle: TextStyle
 }) => {
   const { text, timings } = useMemo(() => buildSweep(words), [words])
   const clock = useLrcWordClock()
-  const style = { ...styles.lineText, textAlign, lineHeight }
   if (!NativeSweep || !timings.length) {
-    return <Text style={style} color={activeColors.color} size={size} textBreakStrategy="simple">{text}</Text>
+    return <RNText style={activeStyle} textBreakStrategy="simple">{text}</RNText>
   }
   return (
     <NativeSweep clock={clock} timings={timings}>
-      <Text
-        style={{ ...style, opacity: inactiveColors.opacity }} color={inactiveColors.color}
-        size={size} textBreakStrategy="simple"
-      >{text}</Text>
-      <Text
-        style={{ ...style, ...styles.sweepOverlay, opacity: activeColors.opacity }} color={activeColors.color}
-        size={size} textBreakStrategy="simple" accessible={false} importantForAccessibility="no-hide-descendants"
-      >{text}</Text>
+      <RNText style={inactiveStyle} textBreakStrategy="simple">{text}</RNText>
+      <RNText
+        style={sweepStyle}
+        textBreakStrategy="simple" accessible={false} importantForAccessibility="no-hide-descendants"
+      >{text}</RNText>
     </NativeSweep>
   )
 }
 
 interface LineProps {
-  fontSizeSetting: FontSizeSetting
   line: Line
   lineNum: number
   activeLine: number
+  activeStyle: TextStyle
+  inactiveStyle: TextStyle
+  activeSweepStyle: TextStyle
+  activeTranslationStyle: TextStyle
+  inactiveTranslationStyle: TextStyle
+  canWord: boolean
 }
-const LrcLine = memo(({ line, lineNum, activeLine, fontSizeSetting }: LineProps) => {
-  const theme = useTheme()
-  const lrcFontSize = useSettingValue(fontSizeSetting)
-  const textAlign = useSettingValue('playDetail.style.align')
-  const lrcColor = useSettingValue('playDetail.style.lyricColor')
-  const lrcActiveColor = useSettingValue('playDetail.style.lyricActiveColor')
-  const lrcOpacity = useSettingValue('playDetail.style.lyricOpacity')
-  const size = lrcFontSize / 10
-  const lineHeight = setSpText(size) * 1.3
+const LrcLine = memo(({
+  line,
+  lineNum,
+  activeLine,
+  activeStyle,
+  inactiveStyle,
+  activeSweepStyle,
+  activeTranslationStyle,
+  inactiveTranslationStyle,
+  canWord,
+}: LineProps) => {
   const isActive = activeLine == lineNum
-
-  const activeColors = useMemo(() => resolveLrcColors({
-    active: true,
-    theme,
-    lrcColor,
-    lrcActiveColor,
-    lrcOpacity,
-  }), [theme, lrcColor, lrcActiveColor, lrcOpacity])
-  const inactiveColors = useMemo(() => resolveLrcColors({
-    active: false,
-    theme,
-    lrcColor,
-    lrcActiveColor,
-    lrcOpacity,
-  }), [theme, lrcColor, lrcActiveColor, lrcOpacity])
-  const colors = isActive ? activeColors : inactiveColors
-  const showWords = isActive && !!line.words?.length &&
-    (activeColors.color !== inactiveColors.color || activeColors.opacity !== inactiveColors.opacity)
+  const showWords = isActive && !!line.words?.length && canWord
 
   // textBreakStrategy="simple" 用于解决某些设备上字体被截断的问题
   // https://stackoverflow.com/a/72822360
@@ -116,37 +99,38 @@ const LrcLine = memo(({ line, lineNum, activeLine, fontSizeSetting }: LineProps)
         showWords && line.words
           ? <WordLine
               words={line.words}
-              activeColors={activeColors}
-              inactiveColors={inactiveColors}
-              size={size}
-              textAlign={textAlign}
-              lineHeight={lineHeight}
+              activeStyle={activeStyle}
+              inactiveStyle={inactiveStyle}
+              sweepStyle={activeSweepStyle}
             />
-          : <AnimatedColorText
-              style={{
-                ...styles.lineText,
-                textAlign,
-                lineHeight,
-              }}
+          : <RNText
+              style={isActive ? activeStyle : inactiveStyle}
               textBreakStrategy="simple"
-              color={colors.color}
-              opacity={colors.opacity}
-              size={size}
-            >{line.text}</AnimatedColorText>
+            >{line.text}</RNText>
       }
       {
         line.extendedLyrics.map((lrc, index) => {
-          return (<AnimatedColorText style={{
-            ...styles.lineTranslationText,
-            textAlign,
-            lineHeight: lineHeight * 0.8,
-          }} textBreakStrategy="simple" key={index} color={colors.translationColor} opacity={colors.translationOpacity} size={size * 0.8}>{lrc}</AnimatedColorText>)
+          // 翻译/罗马音为空时直接跳过，避免无意义的空文本节点。
+          if (!lrc) return null
+          return (
+            <RNText
+              key={index}
+              style={isActive ? activeTranslationStyle : inactiveTranslationStyle}
+              textBreakStrategy="simple"
+            >{lrc}</RNText>
+          )
         })
       }
     </View>
   )
 }, (prevProps, nextProps) => {
-  return prevProps.fontSizeSetting === nextProps.fontSizeSetting && prevProps.line === nextProps.line &&
+  return prevProps.line === nextProps.line &&
+    prevProps.activeStyle === nextProps.activeStyle &&
+    prevProps.inactiveStyle === nextProps.inactiveStyle &&
+    prevProps.activeSweepStyle === nextProps.activeSweepStyle &&
+    prevProps.activeTranslationStyle === nextProps.activeTranslationStyle &&
+    prevProps.inactiveTranslationStyle === nextProps.inactiveTranslationStyle &&
+    prevProps.canWord === nextProps.canWord &&
     prevProps.activeLine != nextProps.lineNum &&
     nextProps.activeLine != nextProps.lineNum
 })
@@ -165,12 +149,76 @@ const datasetKey = (lines: Line[]) => {
 const lineKey: FlatListType['keyExtractor'] = (_item, index) => String(index)
 
 export default ({ fontSizeSetting }: { fontSizeSetting: FontSizeSetting }) => {
+  const theme = useTheme()
   const wordMode = useSettingValue('playDetail.isWordByWordLyric')
   const lyricLines = useLrcSet(wordMode && NativeSweep != null)
   const { line } = useLrcPlay()
   const unsynced = lyricLines.length > 0 && lyricLines[0].time < 0
   const activeLine = unsynced ? -1 : line
   const isShowLyricProgressSetting = useSettingValue('playDetail.isShowLyricProgressSetting')
+  const lrcFontSize = useSettingValue(fontSizeSetting)
+  const textAlign = useSettingValue('playDetail.style.align')
+  const lrcColor = useSettingValue('playDetail.style.lyricColor')
+  const lrcActiveColor = useSettingValue('playDetail.style.lyricActiveColor')
+  const lrcOpacity = useSettingValue('playDetail.style.lyricOpacity')
+  const textShadow = useSettingValue('theme.fontShadow')
+  const size = lrcFontSize / 10
+
+  const activeColors = useMemo(() => resolveLrcColors({
+    active: true,
+    theme,
+    lrcColor,
+    lrcActiveColor,
+    lrcOpacity,
+  }), [theme, lrcColor, lrcActiveColor, lrcOpacity])
+  const inactiveColors = useMemo(() => resolveLrcColors({
+    active: false,
+    theme,
+    lrcColor,
+    lrcActiveColor,
+    lrcOpacity,
+  }), [theme, lrcColor, lrcActiveColor, lrcOpacity])
+
+  const lineStyles = useMemo(() => {
+    const fontSize = setSpText(size)
+    const lineHeight = fontSize * 1.3
+    const shadow = textShadow
+      ? {
+          textShadowColor: theme['c-primary-dark-300-alpha-800'],
+          textShadowOffset: { width: 0.2, height: 0.2 },
+          textShadowRadius: 2,
+        }
+      : null
+    const style = (color: string, opacity: number, textSize: number, height: number): TextStyle => ({
+      ...shadow,
+      ...styles.lineText,
+      textAlign,
+      fontSize: textSize,
+      lineHeight: height,
+      color,
+      opacity,
+    })
+    const activeStyle = style(activeColors.color, activeColors.opacity, fontSize, lineHeight)
+    const inactiveStyle = style(inactiveColors.color, inactiveColors.opacity, fontSize, lineHeight)
+    const activeSweepStyle = { ...activeStyle, ...styles.sweepOverlay }
+    const translationSize = setSpText(size * 0.8)
+    const translationLineHeight = lineHeight * 0.8
+    const activeTranslationStyle = {
+      ...style(activeColors.translationColor, activeColors.translationOpacity, translationSize, translationLineHeight),
+      ...styles.lineTranslationText,
+      textAlign,
+      lineHeight: translationLineHeight,
+    }
+    const inactiveTranslationStyle = {
+      ...style(inactiveColors.translationColor, inactiveColors.translationOpacity, translationSize, translationLineHeight),
+      ...styles.lineTranslationText,
+      textAlign,
+      lineHeight: translationLineHeight,
+    }
+    return { activeStyle, inactiveStyle, activeSweepStyle, activeTranslationStyle, inactiveTranslationStyle }
+  }, [theme, textAlign, size, textShadow, activeColors, inactiveColors])
+
+  const canWord = activeColors.color !== inactiveColors.color || activeColors.opacity !== inactiveColors.opacity
   const {
     flatListRef, playLineRef, ready,
     handleScroll, handleCellLayout, handleCellUnmount, handleSpaceLayout, handleLayout, handlePlayLine,
@@ -192,7 +240,17 @@ export default ({ fontSizeSetting }: { fontSizeSetting: FontSizeSetting }) => {
 
   const renderItem: FlatListType['renderItem'] = ({ item, index }) => {
     return (
-      <LrcLine fontSizeSetting={fontSizeSetting} line={item} lineNum={index} activeLine={activeLine} />
+      <LrcLine
+        line={item}
+        lineNum={index}
+        activeLine={activeLine}
+        activeStyle={lineStyles.activeStyle}
+        inactiveStyle={lineStyles.inactiveStyle}
+        activeSweepStyle={lineStyles.activeSweepStyle}
+        activeTranslationStyle={lineStyles.activeTranslationStyle}
+        inactiveTranslationStyle={lineStyles.inactiveTranslationStyle}
+        canWord={canWord}
+      />
     )
   }
 
