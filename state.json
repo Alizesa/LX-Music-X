@@ -656,5 +656,10 @@
     "owner": "51620796905/1/fa244aa8-8d96-47e6-a46d-419bf16e7dc7",
     "expiresAt": 1798128794956,
     "protocol": 2
+  },
+  "promotionLock": {
+    "owner": "51620796905/1/fa244aa8-8d96-47e6-a46d-419bf16e7dc7",
+    "expiresAt": 1798128833963,
+    "protocol": 2
   }
 }
