@@ -123,6 +123,7 @@ const screenHarness = () => {
     UIManager: { getViewManagerConfig: () => null },
     FlatList: 'FlatList',
     View: 'View',
+    Text: 'Text',
     TouchableOpacity: 'Press',
     findNodeHandle: () => null,
     Animated: { View: 'AnimatedView', Value: class {}, timing: () => ({ start: callback => callback?.({ finished: true }), stop() {} }) },

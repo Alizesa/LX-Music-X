@@ -125,6 +125,7 @@ const LrcLine = memo(({
   )
 }, (prevProps, nextProps) => {
   return prevProps.line === nextProps.line &&
+    prevProps.lineNum === nextProps.lineNum &&
     prevProps.activeStyle === nextProps.activeStyle &&
     prevProps.inactiveStyle === nextProps.inactiveStyle &&
     prevProps.activeSweepStyle === nextProps.activeSweepStyle &&
@@ -134,8 +135,8 @@ const LrcLine = memo(({
     prevProps.activeLine != nextProps.lineNum &&
     nextProps.activeLine != nextProps.lineNum
 })
-// 首屏渲染数量固定，远处的当前句由定位逻辑带入渲染窗口。
-const INITIAL_LYRIC_LINES = 12
+// 首屏渲染数量固定，需覆盖最小字号下的整屏；远处的当前句由定位逻辑带入渲染窗口。
+const INITIAL_LYRIC_LINES = 30
 const LYRIC_WINDOW_SIZE = 5
 const MAX_LYRIC_RENDER_BATCH = 8
 // 一个解析结果对应一个测量表；进度变化不换表，也不把整行歌词存进布局 key。
@@ -219,6 +220,7 @@ export default ({ fontSizeSetting }: { fontSizeSetting: FontSizeSetting }) => {
   }, [theme, textAlign, size, textShadow, activeColors, inactiveColors])
 
   const canWord = activeColors.color !== inactiveColors.color || activeColors.opacity !== inactiveColors.opacity
+  // 行颜色直接切换，不再为每行创建 AnimatedColorText 动画节点；逐字模式当前行本身由原生 sweep 绘制。
   const {
     flatListRef, playLineRef, ready,
     handleScroll, handleCellLayout, handleCellUnmount, handleSpaceLayout, handleLayout, handlePlayLine,
