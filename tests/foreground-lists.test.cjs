@@ -80,6 +80,9 @@ test('the lyric FlatList starts a fresh measurement table only on dataset change
   const list = () => elements(h.render(frame, () => Lyric({ fontSizeSetting: 'size' })), 'FlatList')[0]
   const first = list(); line++; assert.equal(list().key, first.key)
   assert.equal(first.props.keyExtractor(lines[0], 0), '0')
+  assert.ok(first.props.initialNumToRender <= 12)
+  assert.ok(first.props.windowSize <= 5)
+  assert.ok(first.props.maxToRenderPerBatch <= 8)
   const seen = new Set([first.key]); for (let i = 0; i < 100; i++) { lines = [{ text: 'next' + i }]; seen.add(list().key) }
   assert.equal(seen.size, 101); h.unmount(frame)
 })

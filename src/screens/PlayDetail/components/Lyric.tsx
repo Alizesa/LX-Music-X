@@ -151,7 +151,9 @@ const LrcLine = memo(({ line, lineNum, activeLine, fontSizeSetting }: LineProps)
     nextProps.activeLine != nextProps.lineNum
 })
 // 首屏渲染数量固定，远处的当前句由定位逻辑带入渲染窗口。
-const INITIAL_LYRIC_LINES = 30
+const INITIAL_LYRIC_LINES = 12
+const LYRIC_WINDOW_SIZE = 5
+const MAX_LYRIC_RENDER_BATCH = 8
 // 一个解析结果对应一个测量表；进度变化不换表，也不把整行歌词存进布局 key。
 const datasetIds = new WeakMap<Line[], number>()
 let nextDataset = 0
@@ -219,6 +221,8 @@ export default ({ fontSizeSetting }: { fontSizeSetting: FontSizeSetting }) => {
         onContentSizeChange={handleContentSizeChange}
         fadingEdgeLength={100}
         initialNumToRender={INITIAL_LYRIC_LINES}
+        windowSize={LYRIC_WINDOW_SIZE}
+        maxToRenderPerBatch={MAX_LYRIC_RENDER_BATCH}
         onScrollToIndexFailed={handleScrollToIndexFailed}
         onScroll={handleScroll}
       />
