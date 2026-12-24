@@ -1,11 +1,11 @@
 {
   "schemaVersion": 1,
   "versionCodeBase": 100000,
-  "sequence": 34,
+  "sequence": 35,
   "lastStableVersion": "1.9.8",
   "nextTargetVersion": "1.9.9",
   "branches": {
-    "Next": "074b0b53c51855504169f17a917191ea4ffb4fe6",
+    "Next": "22c141dc44661aa16919edbf15a86ab82217c8fc",
     "master": "074b0b53c51855504169f17a917191ea4ffb4fe6"
   },
   "events": {},
@@ -556,6 +556,17 @@
         "desc": "- fix: preserve QQ word timing and aligned lyric text during fallback and cache upgrades (074b0b53)\n- fix: rebase lyric sweeps when seeking without a playback state change (3d24c0c9)\n- feat: sweep lyric highlights across measured text on the Android UI thread (725d7756)\n- fix: recover stale QQ web lyrics without discarding short plain lines (561da85b)\n- fix: sync paused lyric lines and word progress on seek without restarting playback (183404cc)\n- perf: scope parsed word lyrics to visible word-mode detail views (c609e12a)\n- perf: wake lyric highlighting only at character transitions (bbcfd41a)\n- fix: retain aligned plain QQ translations and romanization through local playback (001fe59f)\n- fix: share leading lyric time parsing and carry static lyrics through playback (152b5516)\n- fix: keep word highlighting and line timing aligned across playback rates (c3c77e55)\n- fix: reject broken QQ lyric payloads and repair affected plain caches (e2bdfb96)\n- fix: use configured lyric colors and opacity for word progress (5d922ac8)\n- fix: keep word lyric progress visible with matching colors (dd21addc)\n- fix: narrow parsed word map for type check (bffc8ebf)\n- fix: release parsed word lyrics when hidden (cd4e9cb9)\n- feat: add word-by-word lyric mode setting (10aee4ae)\n- fix: display untimed lyrics statically without line sync (7f34f096)\n- fix: keep untimed QQ lyrics and preserve plain web lyrics (7f348511)"
       },
       "publishedAt": "2026-12-24T12:42:39.391Z"
+    },
+    "Next/22c141dc44661aa16919edbf15a86ab82217c8fc": {
+      "branch": "Next",
+      "sourceSha": "22c141dc44661aa16919edbf15a86ab82217c8fc",
+      "before": "074b0b53c51855504169f17a917191ea4ffb4fe6",
+      "channel": "next",
+      "sequence": 35,
+      "version": "1.9.9-next.35",
+      "versionCode": 100035,
+      "tag": "v1.9.9-next.35",
+      "status": "allocated"
     }
   },
   "channels": {
